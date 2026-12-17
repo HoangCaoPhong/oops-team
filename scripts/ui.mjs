@@ -144,6 +144,38 @@ async function connections(page) {
   await button(page, 'Bạn bè').waitFor();
 }
 
+async function ideas(page) {
+  const query = 'Học sinh muốn làm điện mặt trời';
+  const api = '**/api/ai-overview';
+  await page.route(
+    api,
+    async (route) => {
+      const input = route.request().postDataJSON();
+      assert.equal(input.related, true);
+      assert.ok(input.ids.includes('earth-prize-2027'));
+      assert.ok(!input.ids.includes('mit-50k-vietnam'));
+      await route.fulfill({
+        json: {
+          source: 'ai',
+          provider: 'ollama',
+          summary: 'Gợi ý thử nghiệm',
+          tips: [],
+          picks: [{ id: 'earth-prize-2027', reason: 'Năng lượng tái tạo' }],
+        },
+      });
+    },
+    { times: 1 },
+  );
+  await page.goto('/?q=' + encodeURIComponent(query));
+  await page.locator(overview + ' a[href="/c/earth-prize-2027"]').waitFor();
+  assert.equal(await page.locator('[id^="comp-"]').count(), 0);
+  await check(page, 'related suggestion');
+  await button(page, 'Khởi nghiệp').click();
+  await page.locator(overview).waitFor();
+  assert.equal(await page.locator('[id^="comp-"]').count(), 4);
+  assert.equal(await page.getByText('Gợi ý thử nghiệm').count(), 0);
+}
+
 async function recovery(page) {
   const api = '**/api/ai-overview';
   const answer = {
@@ -220,6 +252,7 @@ try {
     await search(page, width < 1024);
     await profile(page);
     await connections(page);
+    await ideas(page);
     await recovery(page);
     await ctx.close();
     console.log(

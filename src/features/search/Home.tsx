@@ -232,7 +232,29 @@ export default function Home() {
               {vi ? 'Dữ liệu mẫu' : 'Sample data'} · {fmtDate(SNAPSHOT_DATE)}
             </span>
           </div>
-          {!results.length && (
+          {!!ideas.length && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-white/70">
+                {vi ? 'Thử từ khoá ngắn hơn' : 'Try a shorter search'}
+              </span>
+              {examples.slice(0, 3).map((example) => (
+                <button
+                  key={example}
+                  className="chip min-h-10 hover:bg-white/10"
+                  onClick={() => setParams(searchParams(example, filters))}
+                >
+                  {example}
+                </button>
+              ))}
+              <button
+                className="min-h-10 px-2 text-sm text-blue-300 hover:underline"
+                onClick={() => setParams({})}
+              >
+                {vi ? 'Xem tất cả cuộc thi' : 'Show all competitions'}
+              </button>
+            </div>
+          )}
+          {!ideas.length && !results.length && (
             <div className="card space-y-4 px-5 py-10 text-center">
               <SearchX className="mx-auto text-white/50" size={32} />
               <p className="text-white/75">
