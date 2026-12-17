@@ -1,0 +1,43 @@
+export type Status = 'Upcoming' | 'Open' | 'Ongoing' | 'Completed';
+
+export interface Round {
+  date: string;
+  name: string;
+  text: string;
+}
+
+export interface Competition {
+  id: string;
+  title: string;
+  organizer: string;
+  hostType: string;
+  status: Status | string;
+  location: string;
+  startDate: string;
+  endDate: string;
+  deadline: string | null;
+  type: string;
+  categories: string[];
+  teamMin: number;
+  teamMax: number;
+  openTo: string[];
+  image: string;
+  views: number;
+  teamMatching: number;
+  applicants: number | null;
+  scope: 'international' | 'national' | 'local' | string;
+  sourceUrl: string;
+  description: string;
+  rounds: Round[];
+  prizes: string[];
+  topPrizeVnd: number | null;
+}
+
+export interface AiOverview {
+  summary: string;
+  picks: { id: string; reason: string }[];
+  tips: string[];
+  source: 'ai' | 'mock';
+  provider?: 'ollama' | 'anthropic';
+  note?: string;
+}
