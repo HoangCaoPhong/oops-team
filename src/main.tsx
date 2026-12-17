@@ -1,16 +1,15 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App';
+import { BrowserRouter } from 'react-router-dom';
 import './styles.css';
+import App from './App';
 
 const root = document.getElementById('root');
-
-if (!root) {
-  throw new Error('Không tìm thấy phần tử gốc của ứng dụng.');
-}
-
+if (!root) throw new Error('Không tìm thấy phần tử gốc của ứng dụng.');
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <BrowserRouter useTransitions={false}>
+      <App />
+    </BrowserRouter>
   </StrictMode>,
 );
