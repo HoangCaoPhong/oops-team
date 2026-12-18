@@ -50,4 +50,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run check
+      - run: npm run check:source
+      - run: node --test --test-concurrency=1 scripts/*.test.mjs
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:ui

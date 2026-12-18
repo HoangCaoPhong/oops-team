@@ -113,7 +113,12 @@ function Metrics({
       </figure>
       <p className="mt-3 text-xs text-white/60">
         {vi ? 'Cấp độ' : 'Level'}{' '}
-        <span className="font-semibold" style={{ color: level.color }}>
+        <span
+          className="font-semibold"
+          style={{
+            color: `color-mix(in srgb, ${level.color} var(--rank-strength, 100%), black)`,
+          }}
+        >
           {vi ? level.nameVi : level.name}
         </span>
         {vi
