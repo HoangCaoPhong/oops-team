@@ -10,7 +10,8 @@ import {
 import type { AiOverview, Competition } from '../../types';
 import { byId } from '../../data';
 import { nextCutoff } from '../../../server/deadlines.mjs';
-import { MAX_IDS, mockOverview } from '../../../server/mockOverview.mjs';
+import { overviewSelection } from '../../lib/search';
+import { mockOverview } from '../../../server/mockOverview.mjs';
 import { useT } from '../../lib/i18n';
 
 function valid(data: AiOverview, ids: string[], related: boolean) {
@@ -51,20 +52,15 @@ export default function AiOverviewPanel({
   const { lang } = useT();
   const [attempt, retry] = useState(0);
   const request = useMemo(() => {
-    const sourced = results.filter((c) => c.deadlineSource);
-    return {
-      query,
-      related,
-      ids: sourced.slice(0, MAX_IDS).map((c) => c.id),
-      lang,
-      total: sourced.length,
-    };
+    const { ids, total } = overviewSelection(results);
+    return { query, related, ids, lang, total };
   }, [query, results, lang, related]);
   if (!request.ids.length) return null;
   return (
     <Overview
       key={JSON.stringify(request) + attempt}
       input={request}
+      resultCount={results.length}
       onRetry={() => retry((x) => x + 1)}
     />
   );
@@ -87,9 +83,11 @@ function localSummary(
 
 function Overview({
   input: initial,
+  resultCount,
   onRetry,
 }: {
   input: SearchInput;
+  resultCount: number;
   onRetry: () => void;
 }) {
   const { t, lang } = useT();
@@ -271,10 +269,10 @@ function Overview({
                         : vi
                           ? 'Tóm tắt bằng quy tắc, không dùng AI.'
                           : 'Rule-based summary without AI.'}
-                {total > MAX_IDS &&
+                {resultCount > input.ids.length &&
                   (vi
-                    ? ` Xét ${MAX_IDS}/${total} kết quả đầu.`
-                    : ` Based on the top ${MAX_IDS} of ${total} matches.`)}
+                    ? ` ${resultCount} ${related ? 'ứng viên' : 'kết quả'} · ${total} có nguồn về thời hạn · ${input.ids.length} được chọn.`
+                    : ` ${resultCount} ${related ? 'candidates' : 'matches'} · ${total} with deadline sources · ${input.ids.length} selected.`)}
               </p>
               {failed && (
                 <button

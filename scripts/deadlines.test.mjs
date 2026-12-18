@@ -290,3 +290,27 @@ test('ACSL registration is for team advisors and MIT is closed in the filtered o
   const mit = mockOverview('khởi nghiệp', [byId['mit-50k-vietnam']], 'vi');
   assert.match(mit.summary, /MIT \$50K Vietnam.*Đã đóng đăng ký.*22\/11\/2026/);
 });
+
+test('Blue Ocean registration stays closed when the competition finishes in May', (t) => {
+  const c = byId['blue-ocean-2027'];
+  const set = clock(t, '2027-05-13T16:59:59Z');
+  for (const [now, status] of [
+    ['2027-05-13T16:59:59Z', 'Ongoing'],
+    ['2027-05-13T17:00:00Z', 'Completed'],
+    ['2027-05-15T12:00:00Z', 'Completed'],
+  ]) {
+    set(now);
+    assert.equal(statusAt(c), status);
+    assert.equal(registrationState(c), 'closed');
+    assert.equal(registrationOpen(c), false);
+    assert.equal(registrationDay(c), null);
+    assert.equal(hasActiveDeadline(c), false);
+    assert.match(text(c.id, 'vi'), /Đã đóng đăng ký.*Hạn nộp bài/);
+    assert.match(text(c.id, 'en'), /Registration closed.*Submission deadline/);
+  }
+  assert.equal(registrationState(c, '2027-05-14'), 'closed');
+  assert.equal(
+    registrationState({ ...c, registrationSource: undefined }),
+    'unknown',
+  );
+});

@@ -1,6 +1,10 @@
 import type { Competition } from '../types';
-import { hasActiveDeadline } from '../../server/deadlines.mjs';
-import { registrationOpen, topicLabel } from '../../server/mockOverview.mjs';
+import { isActiveCandidate } from '../../server/deadlines.mjs';
+import {
+  MAX_IDS,
+  registrationOpen,
+  topicLabel,
+} from '../../server/mockOverview.mjs';
 
 export function normalize(s: string): string {
   return s
@@ -137,8 +141,23 @@ export function searchCompetitions(
         else if (mode === 'exact' || concepts.some(([, key]) => key === t))
           return null;
       }
-      return { c, score: score + (hasActiveDeadline(c) ? 0.25 : 0) };
+      // Activity breaks ties without outweighing even a partial title match (0.5).
+      return { c, score: score + (isActiveCandidate(c) ? 0.25 : 0) };
     })
     .filter((row) => row !== null);
   return scored.sort((a, b) => b.score - a.score).map((row) => row.c);
+}
+
+export function overviewSelection(results: Competition[]) {
+  const sourced = results.filter((c) => c.deadlineSource);
+  // Reserve slots for the candidates the server prefers, preserving search order
+  // within each group. Keep the full sourced count for request validation.
+  if (sourced.length > MAX_IDS) {
+    const active = new Set(sourced.filter(isActiveCandidate));
+    sourced.sort((a, b) => Number(active.has(b)) - Number(active.has(a)));
+  }
+  return {
+    ids: sourced.slice(0, MAX_IDS).map((c) => c.id),
+    total: sourced.length,
+  };
 }

@@ -39,17 +39,12 @@ export function registrationState(c, day = today()) {
   if (c.registrationRule === 'closed') return 'closed';
   if (c.registrationRule === 'before-submission') {
     const [first, last] = participantWindow(c);
-    if (
-      first === undefined ||
-      c.status !== 'Open' ||
-      day < c.startDate ||
-      day > c.endDate
-    )
+    if (first === undefined) return 'unknown';
+    // The end of the event cannot undo an established registration cutoff.
+    if (day > hanoi.format(last)) return 'closed';
+    if (c.status !== 'Open' || day < c.startDate || day > c.endDate)
       return 'unknown';
-    if (day !== today()) {
-      if (day < hanoi.format(first)) return 'open';
-      return day > hanoi.format(last) ? 'closed' : 'check';
-    }
+    if (day !== today()) return day < hanoi.format(first) ? 'open' : 'check';
     const now = Date.now();
     if (now < first) return 'open';
     return now < last ? 'check' : 'closed';
@@ -86,6 +81,11 @@ export function hasActiveDeadline(c) {
       Date.now() < instant(c.submission))
   );
 }
+
+// Registration can be open even when there is no separate date to count down to.
+export const isActiveCandidate = (c) =>
+  registrationOpen(c) || hasActiveDeadline(c);
+
 export function nextCutoff(items) {
   const now = Date.now();
   const midnight = Date.parse(today() + 'T00:00:00+07:00') + 86400000;

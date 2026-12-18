@@ -1,8 +1,7 @@
 // The server owns the candidate records. A model returns a comparison plan, never links or raw HTML.
 import {
-  hasActiveDeadline,
+  isActiveCandidate,
   registrationState,
-  registrationOpen,
   nextCutoff,
 } from './deadlines.mjs';
 import { hasTopicEvidence } from './related.mjs';
@@ -135,9 +134,7 @@ async function callModel(provider, query, items, related) {
 }
 
 async function compare(provider, query, items, lang, related) {
-  const active = items.filter(
-    (c) => registrationOpen(c) || hasActiveDeadline(c),
-  );
+  const active = items.filter(isActiveCandidate);
   const candidates = active.length ? active : items;
   const output = await callModel(provider, query, candidates, related);
   const plan = related ? { axis: 'topic', order: [output?.index] } : output;

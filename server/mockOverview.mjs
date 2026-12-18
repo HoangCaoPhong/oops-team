@@ -4,7 +4,7 @@ import {
   canCountDown,
   registrationDay,
   deadlineRows,
-  hasActiveDeadline,
+  isActiveCandidate,
 } from './deadlines.mjs';
 export { today, registrationOpen, statusAt } from './deadlines.mjs';
 export function daysLeft(deadline) {
@@ -171,9 +171,7 @@ export function mockOverview(_query, items, lang, total = items.length) {
       tips: [],
     };
   const open = items.filter(registrationOpen);
-  const active = items.filter(
-    (c) => registrationOpen(c) || hasActiveDeadline(c),
-  );
+  const active = items.filter(isActiveCandidate);
   const selected = (active.length ? active : items).slice(0, 3);
   const answer = describePlan(selected, 'audience', lang);
   if (items.length === 1) {
@@ -184,22 +182,23 @@ export function mockOverview(_query, items, lang, total = items.length) {
     );
     return answer;
   }
-  const range = total > items.length ? ' kết quả đầu' : ' kết quả';
+  const limited = total > items.length;
   const nearest = open
     .filter(canCountDown)
     .sort((a, b) => registrationDay(a).localeCompare(registrationDay(b)))[0];
   answer.summary = vi
     ? 'Trong ' +
       items.length +
-      range +
+      (limited ? ' kết quả có nguồn được chọn' : ' kết quả có nguồn') +
       ', có ' +
       open.length +
       ' cuộc thi đã xác nhận đang mở đăng ký hoặc dự thi.'
     : open.length +
-      ' of ' +
-      (total > items.length ? 'the top ' : 'the ') +
+      ' of the ' +
       items.length +
-      ' matches' +
+      (limited
+        ? ' selected matches with deadline sources'
+        : ' matches with deadline sources') +
       (open.length === 1 ? ' is' : ' are') +
       ' confirmed open for registration or entry.';
   if (nearest) answer.summary += ' ' + comparison(nearest, 'deadline', lang);
