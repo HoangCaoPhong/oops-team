@@ -1,7 +1,6 @@
 /** Provisional HCORE tiers and scoring for this demo. */
 import type { Competition } from '../types';
 import { byId } from '../data';
-import { normalize } from './search';
 import { today } from '../../server/mockOverview.mjs';
 
 export type Tier = 'A' | 'B' | 'C';
@@ -49,44 +48,151 @@ export const RESULT_VI: Record<Result, string> = {
 };
 
 export interface Achievement {
+  /** Saved evidence has a row ID even in the read-only profile preview. */
+  id?: string;
   /** id of a competition on hustly, or null for one outside hustly */
   competitionId: string | null;
   title: string;
   tier: Tier;
   result: Result;
-  year: number;
+  /** Preserve legacy JSON verbatim. Only validated numeric years participate. */
+  year?: unknown;
   /** Demo approval only. The app never uploads proof files. */
   verified: boolean;
 }
 
-export function achievementPoints(a: Achievement): number {
-  if (
-    !a.verified ||
-    !Number.isInteger(a.year) ||
-    a.year > currentYear() ||
-    a.year < 2015
-  )
-    return 0;
+export const currentYear = () => Number(today().slice(0, 4));
+
+export function hasValidResultYear(
+  a: Pick<Achievement, 'year'>,
+): a is { year: number } {
+  return (
+    typeof a.year === 'number' &&
+    Number.isInteger(a.year) &&
+    a.year >= 2015 &&
+    a.year <= currentYear()
+  );
+}
+
+type DatedAchievement = Achievement & { year: number };
+
+function canCredit(a: Achievement): a is DatedAchievement {
+  return (
+    a.verified &&
+    (!!a.title?.trim() || byId.has(a.competitionId?.trim() ?? '')) &&
+    hasValidResultYear(a)
+  );
+}
+
+function awardPoints(a: Achievement) {
   return Math.round(TIER_POINTS[a.tier] * RESULT_WEIGHT[a.result]);
 }
 
-export const currentYear = () => Number(today().slice(0, 4));
+export function achievementPoints(a: Achievement): number {
+  return canCredit(a) ? awardPoints(a) : 0;
+}
+
+// Saved rows have IDs. Public demo data can repeat even the exact same award.
+export function achievementRowKeys(list: readonly Achievement[]) {
+  const occurrences = new Map<string, number>();
+  return list.map((a) => {
+    if (a.id) return 'row/' + a.id;
+    const key = JSON.stringify([
+      a.competitionId,
+      a.title,
+      a.year,
+      a.tier,
+      a.result,
+      a.verified,
+    ]);
+    const count = occurrences.get(key) ?? 0;
+    occurrences.set(key, count + 1);
+    return key + '/' + count;
+  });
+}
+
+// Search folding would conflate distinct titles such as C, C++ and C#.
+function resultTitle(title: string) {
+  return title
+    .normalize('NFC')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/\b((?:19|20)\d{2})\s*[\p{Pd}−]\s*((?:19|20)\d{2})\b/gu, '$1-$2')
+    .replace(/\s*@\s*/g, '@');
+}
+
+// Fold typography for full catalog matches only. Keep original names for other contests.
+function catalogTitle(title: string) {
+  return title
+    .replace(/[“”]/g, '"')
+    .replace(/"\s*[\p{Pd}−]\s*/gu, '" - ')
+    .replace(/\s*[\p{Pd}−]\s*"/gu, ' - "');
+}
 
 export function achievementKey(
   a: Pick<Achievement, 'year' | 'title' | 'competitionId'>,
+  profile: readonly Achievement[] = [],
+  purpose: 'credit' | 'submission' = 'credit',
 ) {
-  const competition = a.competitionId && byId.get(a.competitionId);
-  const name = competition ? competition.title : a.title;
-  return a.year + '/' + (normalize(name) || name.toLowerCase().trim());
+  if (!hasValidResultYear(a)) return null;
+  const id = a.competitionId?.trim();
+  if (id) return `${a.year}/id/${id}`;
+  const original = resultTitle(a.title ?? '');
+  if (!original) return null;
+  const name = catalogTitle(original);
+  // Only a full catalog title may repeat the declared year as a suffix.
+  const matches: string[] = [];
+  let catalogName = name;
+  for (const c of byId.values()) {
+    const title = catalogTitle(resultTitle(c.title));
+    const years = title.match(/\b(?:19|20)\d{2}\b/g);
+    if (years && !years.includes(String(a.year))) continue;
+    if (!years && name === `${title} ${a.year}`) catalogName = title;
+    else if (name !== title) continue;
+    matches.push(c.id);
+  }
+  if (!matches.length) return `${a.year}/name/${original}`;
+  // A retired ID in this profile can still contradict a unique live match.
+  const ambiguous =
+    matches.length > 1 ||
+    profile.some((row) => {
+      const prior = row.competitionId?.trim();
+      if (
+        !row.verified ||
+        !prior ||
+        prior === matches[0] ||
+        row.year !== a.year
+      )
+        return false;
+      const saved = catalogTitle(resultTitle(row.title ?? ''));
+      return saved === catalogName || saved === `${catalogName} ${a.year}`;
+    });
+  if (!ambiguous) return `${a.year}/id/${matches[0]}`;
+  // Block a new manual alias without assigning any old proof to a guessed ID.
+  return purpose === 'submission' ? `${a.year}/manual/${catalogName}` : null;
+}
+
+export function submissionKey(a: Achievement, profile: readonly Achievement[]) {
+  return achievementKey(a, profile, 'submission');
 }
 
 // Preserve old records but credit only the best verified result for a competition in a given year.
 export function creditedResults(list: Achievement[]) {
-  const best = new Map<string, Achievement>();
+  const best = new Map<string | Achievement, DatedAchievement>();
   for (const a of list) {
-    const key = achievementKey(a);
+    if (!canCredit(a)) continue;
+    const points = awardPoints(a);
+    // Unresolved collisions stay separate, including two manual rows.
+    const key = achievementKey(a, list) ?? a;
     const prev = best.get(key);
-    if (achievementPoints(a) > (prev ? achievementPoints(prev) : 0))
+    const previousPoints = prev ? awardPoints(prev) : 0;
+    if (
+      points > previousPoints ||
+      (points === previousPoints &&
+        a.competitionId?.trim() &&
+        !prev?.competitionId?.trim())
+    )
       best.set(key, a);
   }
   return [...best.values()];

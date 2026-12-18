@@ -433,6 +433,14 @@ export default function CompetitionDetail() {
             key={'p' + c.id}
             competitionId={c.id}
             entrants={insight?.entrants ?? []}
+            viewer={{
+              handle: 'me',
+              name: me.name,
+              headline: me.headline,
+              school: me.school,
+              skills: me.skills,
+              achievements: me.achievements,
+            }}
             vi={vi}
           />
         </div>

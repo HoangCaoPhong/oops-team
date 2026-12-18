@@ -29,7 +29,7 @@ const { actions, getState } = await vite.ssrLoadModule('/src/lib/store.ts');
 const { profileUrl, emailLink } = await vite.ssrLoadModule(
   '/src/features/profile/contact.ts',
 );
-const { statusAt } = await vite.ssrLoadModule('/src/lib/format.ts');
+const { fmtDate, statusAt } = await vite.ssrLoadModule('/src/lib/format.ts');
 
 // Keep fixture tests reproducible after registration ends.
 beforeEach((t) => {
@@ -128,6 +128,14 @@ test('sample listings have distinct source URLs and maintain registration dates'
   assert.equal(byId.get('hir-writing-2026').deadline, null);
   assert.equal(byId.get('if-design-student-award-2027').deadline, '2027-02-01');
   assert.equal(byId.get('blue-ocean-2027').deadline, '2027-02-20');
+});
+test('HACK@HUSTLY separates registration and submission deadlines', () => {
+  const hack = byId.get('hack-at-hustly');
+  assert.equal(hack.deadline, '2026-12-13');
+  assert.equal(fmtDate(hack.deadline), '13/12/2026');
+  const build = hack.rounds.find((round) => round.name === 'Build Phase');
+  assert.match(build.text, /trước 21:00 ngày 19\/12\/2026 \(giờ Việt Nam\)/);
+  assert.doesNotMatch(build.text, /23:59/);
 });
 test('Hanoi calendar dates avoid timezone and remaining-day drift', () => {
   Date.now.mock.mockImplementation(() => Date.parse('2026-12-17T18:00:00Z'));
