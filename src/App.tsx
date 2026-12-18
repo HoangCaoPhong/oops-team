@@ -10,6 +10,8 @@ import Leaderboard from './features/profile/Leaderboard';
 import RankingPage from './features/contest-ranking/RankingPage';
 import ContestLeaderboard from './features/contest-ranking/ContestLeaderboard';
 import Activities from './features/profile/Activities';
+import Study from './features/study/Study';
+import StudyCourse from './features/study/StudyCourse';
 import NotFound from './pages/NotFound';
 
 export default function App() {
@@ -35,6 +37,8 @@ export default function App() {
           <Route index element={<Leaderboard />} />
           <Route path="contests" element={<ContestLeaderboard />} />
         </Route>
+        <Route path="study" element={<Study />} />
+        <Route path="study/:courseId/:lessonId?" element={<StudyCourse />} />
         <Route path="your-activities" element={<Activities />} />
         <Route path="u/:handle" element={<Profile />} />
         <Route path="me" element={<Profile />} />

@@ -73,7 +73,7 @@ export default function Layout() {
             id="site-nav"
             onClick={() => setOpen(false)}
             aria-label={lang === 'vi' ? 'Điều hướng chính' : 'Main navigation'}
-            className={`absolute top-full left-0 w-full flex-col gap-3 bg-ink px-5 pb-5 text-sm text-white/70 ${open ? 'flex' : 'hidden'} lg:top-1/2 lg:left-1/2 lg:flex lg:w-auto lg:-translate-x-1/2 lg:-translate-y-1/2 lg:flex-row lg:gap-5 xl:gap-10 lg:bg-transparent lg:p-0`}
+            className={`absolute top-full left-0 w-full flex-col gap-3 bg-ink px-5 pb-5 text-sm text-white/70 ${open ? 'flex' : 'hidden'} lg:static lg:flex lg:w-auto lg:flex-row lg:gap-4 xl:gap-8 lg:bg-transparent lg:p-0`}
           >
             <Link
               to="/"
@@ -104,6 +104,17 @@ export default function Layout() {
               }
             >
               {t('people')}
+            </Link>
+            <Link
+              to="/study"
+              className="nav-item"
+              aria-current={
+                pathname === '/study' || pathname.startsWith('/study/')
+                  ? 'page'
+                  : undefined
+              }
+            >
+              {t('study')}
             </Link>
             <Link
               to="/your-activities"

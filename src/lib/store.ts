@@ -36,6 +36,7 @@ export interface State {
   friends: Record<string, FriendState>;
   posts: Post[];
   liked: string[];
+  completedLessons: string[];
 }
 
 const KEY = 'hustly-react-demo-v1';
@@ -58,6 +59,7 @@ const initial: State = {
   friends: { 'an.newbie': 'incoming' },
   posts: seedPosts,
   liked: [],
+  completedLessons: [],
 };
 
 const strings = (v: unknown): string[] =>
@@ -138,6 +140,7 @@ function hydrate(raw: string): State {
     liked: strings(saved.liked).filter((id) =>
       posts.some((p: Post) => p.id === id),
     ),
+    completedLessons: strings(saved.completedLessons),
   };
 }
 
@@ -217,6 +220,13 @@ function editResults(change: (list: MyAchievement[]) => MyAchievement[]) {
 
 export const actions = {
   setLang: (lang: Lang) => setState((s) => ({ ...s, lang })),
+  setLessonComplete: (id: string, complete: boolean) =>
+    setState((s) => ({
+      ...s,
+      completedLessons: complete
+        ? [...new Set([...s.completedLessons, id])]
+        : s.completedLessons.filter((lesson) => lesson !== id),
+    })),
   toggleFollow: (handle: string) =>
     setState((s) => ({
       ...s,
