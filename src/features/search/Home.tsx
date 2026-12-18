@@ -35,6 +35,7 @@ export default function Home() {
   const q = (params.get('q') ?? '').trim().slice(0, 200);
   const filters = useMemo(() => readFilters(params), [params]);
   const dialog = useRef<HTMLDialogElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const searched = useMemo(() => searchCompetitions(competitions, q), [q]);
   const results = useMemo(
     () => applyFilters(searched, filters),
@@ -63,9 +64,14 @@ export default function Home() {
   const active = fields.flatMap((field) =>
     filters[field].map((value) => ({ field, value })),
   );
-  const onFilter = (next: Filters) => setParams(searchParams(q, next));
+  function applySearch(next: Filters) {
+    const input = inputRef.current;
+    if (input) input.value = input.value.trim();
+    const updated = searchParams(input?.value ?? q, next);
+    if (updated.toString() !== params.toString()) setParams(updated);
+  }
   const controls = (
-    <FiltersSidebar list={searched} f={filters} onChange={onFilter} />
+    <FiltersSidebar list={searched} f={filters} onChange={applySearch} />
   );
   const examples = vi
     ? [
@@ -85,9 +91,7 @@ export default function Home() {
 
   function runSearch(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const input = e.currentTarget.elements.namedItem('q') as HTMLInputElement;
-    input.value = input.value.trim();
-    setParams(searchParams(input.value, filters));
+    applySearch(filters);
   }
 
   return (
@@ -115,6 +119,7 @@ export default function Home() {
         <div className="relative min-w-0 flex-1">
           <input
             key={q}
+            ref={inputRef}
             name="q"
             defaultValue={q}
             placeholder={t('searchPh')}
@@ -154,7 +159,7 @@ export default function Home() {
                 filterLabel(field, value, lang)
               }
               onClick={() =>
-                onFilter({
+                applySearch({
                   ...filters,
                   [field]: filters[field].filter((v) => v !== value),
                 })
@@ -164,7 +169,7 @@ export default function Home() {
             </button>
           ))}
           <button
-            onClick={() => onFilter(emptyFilters)}
+            onClick={() => applySearch(emptyFilters)}
             className="px-2 text-sm text-brand lg:hidden"
           >
             {t('clear')}
@@ -263,12 +268,9 @@ export default function Home() {
               <button
                 className="btn-white min-h-11 px-5 text-sm"
                 onClick={() =>
-                  setParams(
-                    searchParams(
-                      active.length && searched.length ? q : '',
-                      emptyFilters,
-                    ),
-                  )
+                  active.length && searched.length
+                    ? applySearch(emptyFilters)
+                    : setParams({})
                 }
               >
                 {active.length && searched.length

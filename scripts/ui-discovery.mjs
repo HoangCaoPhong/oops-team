@@ -106,6 +106,83 @@ try {
     assert.equal(await input.inputValue(), 'American Computer');
     await fit('Return');
 
+    // Changing a filter commits the draft, even without pressing Enter.
+    await input.fill('  doi canh cua trai dat  ');
+    if (width < 1024) await button('Bộ lọc').click();
+    await page
+      .getByRole('checkbox', { name: 'Hackathon', exact: true })
+      .check();
+    if (width < 1024) await button('Xem 1 kết quả').click();
+    const wings = page.locator('#comp-dao-canh-trai-dat-2026');
+    await wings.waitFor();
+    const combined = page.url();
+    assert.deepEqual(
+      [...new URL(combined).searchParams],
+      [
+        ['q', 'doi canh cua trai dat'],
+        ['type', 'Hackathon'],
+        ['openTo', 'High School Student'],
+      ],
+    );
+    // Submitting the already applied draft must not add a duplicate history entry.
+    await input.press('Enter');
+    await page.goBack();
+    await page.waitForURL(filtered);
+    await target.waitFor();
+    assert.equal(await input.inputValue(), 'American Computer');
+    await page.goForward();
+    await page.waitForURL(combined);
+    await wings.waitFor();
+    assert.equal(await input.inputValue(), 'doi canh cua trai dat');
+    await wings.click();
+    const drawer = page.getByRole('dialog', { name: /Đôi Cánh/ });
+    await drawer.waitFor();
+    const detailUrl = page.url();
+    assert.equal(new URL(detailUrl).search, new URL(combined).search);
+    await page.goBack();
+    await page.waitForURL(combined);
+    await drawer.waitFor({ state: 'hidden' });
+    assert.equal(await input.inputValue(), 'doi canh cua trai dat');
+    assert.equal(await cards.count(), 1);
+    await button('Bỏ lọc Hackathon').waitFor();
+    await button('Bỏ lọc Học sinh THPT').waitFor();
+    await page.goForward();
+    await page.waitForURL(detailUrl);
+    await drawer.waitFor();
+    await page.goBack();
+    await page.waitForURL(combined);
+    await page.reload();
+    await wings.waitFor();
+    assert.equal(await cards.count(), 1);
+    assert.equal(await input.inputValue(), 'doi canh cua trai dat');
+    await button('Bỏ lọc Hackathon').waitFor();
+    await button('Bỏ lọc Học sinh THPT').waitFor();
+
+    await input.fill('HIR Academic');
+    await button('Bỏ lọc Học sinh THPT').click();
+    await page
+      .getByText('Không có cuộc thi nào khớp.', { exact: true })
+      .waitFor();
+    assert.equal(await cards.count(), 0);
+    assert.equal(new URL(page.url()).search, '?q=HIR+Academic&type=Hackathon');
+    await input.fill('HIR Acad');
+    await page
+      .getByRole('region', { name: 'Kết quả tìm kiếm' })
+      .getByRole('button', { name: 'Xoá lọc', exact: true })
+      .click();
+    await page.locator('#comp-hir-writing-2026').waitFor();
+    assert.equal(new URL(page.url()).search, '?q=HIR+Acad');
+
+    await input.fill('');
+    if (width < 1024) await button('Bộ lọc').click();
+    await page
+      .getByRole('checkbox', { name: 'Học sinh THPT', exact: true })
+      .check();
+    if (width < 1024) await button('Đóng bộ lọc').click();
+    await page.waitForURL('**/?openTo=High+School+Student');
+    assert.equal(await input.inputValue(), '');
+    assert.ok((await cards.count()) > 1);
+
     await input.fill('zzz-no-such-competition');
     await input.press('Enter');
     await button('Xem tất cả cuộc thi').click();
