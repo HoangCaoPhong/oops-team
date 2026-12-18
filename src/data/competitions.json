@@ -38,7 +38,7 @@
       "location": "Hà Nội",
       "startDate": "2026-11-29",
       "endDate": "2026-12-20",
-      "deadline": "2026-12-12",
+      "deadline": "2026-12-13",
       "type": "Hackathon",
       "categories": [
         "AI & Machine Learning",
@@ -64,7 +64,7 @@
         {
           "date": "2026-12-16",
           "name": "Build Phase",
-          "text": "Xây prototype có thể dùng thử. Theo booklet, nộp trước 23:59 ngày 19/12/2026. Thư mục nộp gồm founder memo tối đa một trang A4 và video tối đa ba phút."
+          "text": "Xây prototype có thể dùng thử. Nộp bài trước 21:00 ngày 19/12/2026 (giờ Việt Nam). Thư mục nộp gồm founder memo tối đa một trang A4 và video tối đa ba phút."
         },
         {
           "date": "2026-12-20",
