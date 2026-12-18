@@ -102,18 +102,19 @@ test('HCORE does not attach a manual entry to one of several possible IDs', (t) 
 });
 
 test('a manual HCORE winner neither hides linked evidence nor creates a public contest link', async (t) => {
-  const { people } = await vite.ssrLoadModule('/src/data/people.ts');
+  const { peopleByHandle } = await vite.ssrLoadModule('/src/data/people.ts');
   const { default: Detail } = await vite.ssrLoadModule(
     '/src/features/competitions/CompetitionDetail.tsx',
   );
   const person = {
+    ...peopleByHandle.get('quang.dev'),
     name: 'HCORE QA',
     handle: 'hcore-qa',
     achievements: [manual, linked],
   };
-  people.push(person);
-  t.after(() => people.pop());
-  const alumniCount = () => {
+  peopleByHandle.set(person.handle, person);
+  t.after(() => peopleByHandle.delete(person.handle));
+  const entrants = () => {
     const html = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -128,11 +129,85 @@ test('a manual HCORE winner neither hides linked evidence nor creates a public c
         ),
       ),
     );
-    return html.split('href="/u/hcore-qa?tab=achievements"').length - 1;
+    assert.match(html, /id="ratings"/);
+    assert.match(html, /id="o-rank"/);
+    return html.split('<section id="people"')[1].split('</section>')[0];
   };
-  assert.equal(alumniCount(), 1);
-  person.achievements = [manual, { ...linked, verified: false }];
-  assert.equal(alumniCount(), 0);
+  const profileLink = 'href="/u/hcore-qa?tab=achievements"';
+  person.achievements = [linked];
+  assert.ok(entrants().includes(profileLink), 'linked control');
+  for (const rows of [
+    [manual, linked],
+    [linked, manual],
+  ]) {
+    person.achievements = rows;
+    const html = entrants();
+    assert.equal(html.split(profileLink).length - 1, 1);
+    assert.match(html, /Giải Nhất · 2026/);
+    assert.match(html, /Hack @ Hustly 2026/);
+    assert.match(html, />100<\/td>/);
+    assert.doesNotMatch(html, /href="\/c\/hack-at-hustly"/);
+  }
+  for (const rows of [
+    [manual],
+    [manual, { ...linked, verified: false }],
+    [{ ...linked, competitionId: 'retired' }],
+  ]) {
+    person.achievements = rows;
+    const html = entrants();
+    assert.doesNotMatch(html, /HCORE QA|hcore-qa/);
+    assert.match(html, /Trưởng nhóm kỹ thuật/);
+    assert.match(html, /href="\/u\/quang.dev\?tab=achievements"/);
+    assert.doesNotMatch(html, /Thành tích có minh chứng đã duyệt/);
+  }
+});
+
+test('contest detail lists each linked season once for me without publishing private or pending proof', async () => {
+  const { default: People } = await vite.ssrLoadModule(
+    '/src/features/contest-detail/People.tsx',
+  );
+  const render = (achievements) =>
+    renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(People, {
+          competitionId: linked.competitionId,
+          entrants: [],
+          vi: false,
+          viewer: {
+            handle: 'me',
+            name: 'Local QA',
+            headline: '',
+            school: '',
+            skills: [],
+            achievements,
+          },
+        }),
+      ),
+    );
+  const previous = {
+    ...linked,
+    year: 2025,
+    result: 'Finalist',
+    proofName: 'private.pdf',
+  };
+  const pending = { ...linked, year: 2024, verified: false };
+  const html = render([
+    previous,
+    pending,
+    { ...previous, result: 'Participant' },
+    linked,
+    manual,
+  ]);
+  assert.match(html, /href="\/u\/me\?tab=achievements"/);
+  const picker = html.split('</button>')[0];
+  assert.equal(picker.split('Finalist · 2025').length - 1, 1);
+  assert.equal(picker.split('Winner · 2026').length - 1, 1);
+  assert.doesNotMatch(picker, /2024|Participant/);
+  assert.doesNotMatch(html, /private\.pdf/);
+  assert.match(html, />130<\/td>/);
+  assert.doesNotMatch(render([pending, manual]), /Local QA|href="\/u\/me/);
 });
 
 const profile = (...achievements) => JSON.stringify({ me: { achievements } });
