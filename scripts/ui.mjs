@@ -243,6 +243,39 @@ async function recovery(page) {
   );
 }
 
+async function contestRanking(page) {
+  await page.goto('/leaderboard?q=quang');
+  await page
+    .getByRole('heading', { name: 'Bảng xếp hạng người thi' })
+    .waitFor();
+  await page
+    .getByRole('navigation', { name: 'Loại bảng xếp hạng' })
+    .getByRole('link', { name: 'Cuộc thi' })
+    .click();
+  const rankings = page.getByRole('list', { name: 'Xếp hạng theo mùa' });
+  const first = rankings.getByRole('listitem').first();
+  await first.getByText('Circuit Build Challenge').waitFor();
+  assert.match(await first.innerText(), /3 đã xác minh/);
+  await check(page, 'contest ranking');
+  await button(page, 'Người tham gia').click();
+  await first.getByText('Open Design Sprint').waitFor();
+  await page.getByRole('searchbox').fill('circuit');
+  assert.equal(await rankings.getByRole('listitem').count(), 1);
+  await page.getByText('Đánh giá sau khi tham gia', { exact: true }).click();
+  await page.locator('input[name="evidence"]').setInputFiles({
+    name: 'certificate.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('Demo evidence'),
+  });
+  await button(page, 'Lưu đánh giá chờ xác minh').click();
+  await page.getByText(/Chờ xác minh · 5\/5 · certificate.pdf/).waitFor();
+  assert.match(await first.innerText(), /3 đã xác minh/);
+  await page.reload();
+  await page.getByText('Đánh giá sau khi tham gia', { exact: true }).click();
+  await page.getByText(/Chờ xác minh · 5\/5 · certificate.pdf/).waitFor();
+  assert.equal(await page.getByRole('searchbox').inputValue(), 'circuit');
+}
+
 try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -268,12 +301,13 @@ try {
     await profile(page);
     await connections(page);
     await ideas(page);
+    await contestRanking(page);
     await recovery(page);
     await ctx.close();
     console.log(
       'PASS',
       width,
-      'search, profile, social, response ordering, retry and storage recovery',
+      'search, profile, social, contest ranking, response ordering, retry and storage recovery',
     );
   }
   assert.deepEqual(errors, []);

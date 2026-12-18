@@ -7,6 +7,8 @@ import CompetitionDetail from './features/competitions/CompetitionDetail';
 import Projects from './features/projects/Projects';
 import Profile from './features/profile/Profile';
 import Leaderboard from './features/profile/Leaderboard';
+import RankingPage from './features/contest-ranking/RankingPage';
+import ContestLeaderboard from './features/contest-ranking/ContestLeaderboard';
 import Activities from './features/profile/Activities';
 import NotFound from './pages/NotFound';
 
@@ -29,7 +31,10 @@ export default function App() {
           <Route path="c/:id" element={<CompetitionDetail />} />
         </Route>
         <Route path="projects" element={<Projects />} />
-        <Route path="leaderboard" element={<Leaderboard />} />
+        <Route path="leaderboard" element={<RankingPage />}>
+          <Route index element={<Leaderboard />} />
+          <Route path="contests" element={<ContestLeaderboard />} />
+        </Route>
         <Route path="your-activities" element={<Activities />} />
         <Route path="u/:handle" element={<Profile />} />
         <Route path="me" element={<Profile />} />
