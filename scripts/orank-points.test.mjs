@@ -30,6 +30,7 @@ const { rankRows, rankOf } = await vite.ssrLoadModule(
   '/src/features/profile/ranking.ts',
 );
 
+// The stored B is from the previous rule. This linked 2026 season is now reviewed as A.
 const linked = {
   competitionId: 'hack-at-hustly',
   title: 'HACK@HUSTLY',
@@ -47,20 +48,25 @@ const manual = {
 
 test('O-Rank credits only the highest approved result for a linked and a manually named season', () => {
   assert.equal(personScore([linked, manual]), 100);
-  assert.deepEqual(creditedResults([manual, linked]), [manual]);
-  assert.equal(personScore([linked, { ...manual, verified: false }]), 60);
+  for (const pair of [
+    [manual, linked],
+    [linked, manual],
+  ]) {
+    assert.deepEqual(creditedResults(pair), [linked]);
+  }
+  assert.equal(personScore([linked, { ...manual, verified: false }]), 100);
   assert.equal(personScore([{ ...linked, verified: false }, manual]), 100);
-  assert.equal(personScore([linked, { ...manual, result: 'Finalist' }]), 60);
+  assert.equal(personScore([linked, { ...manual, result: 'Finalist' }]), 100);
   assert.equal(creditedResults([{ ...manual, tier: 'B' }, linked])[0], linked);
 });
 
 test('O-Rank respects IDs, declared years and explicit seasons', () => {
-  assert.equal(personScore([linked, { ...linked, title: 'Old label' }]), 60);
-  assert.equal(personScore([linked, { ...linked, year: 2025 }]), 120);
+  assert.equal(personScore([linked, { ...linked, title: 'Old label' }]), 100);
+  assert.equal(personScore([linked, { ...linked, year: 2025 }]), 160);
   assert.equal(personScore([linked, { ...manual, competitionId: '  ' }]), 100);
   assert.equal(
     personScore([linked, { ...linked, competitionId: 'legacy-id' }]),
-    120,
+    160,
   );
   for (const title of [
     'Hack @ Hustly 2025',
@@ -70,7 +76,7 @@ test('O-Rank respects IDs, declared years and explicit seasons', () => {
     'Hustly',
     'HACK@HUSTLY Junior',
   ]) {
-    assert.equal(personScore([linked, { ...manual, title }]), 160, title);
+    assert.equal(personScore([linked, { ...manual, title }]), 200, title);
   }
 });
 
@@ -106,7 +112,7 @@ test('O-Rank does not attach a manual entry to one of several possible IDs', (t)
   byId.set(second.id, second);
   t.after(() => byId.delete(second.id));
   const other = { ...linked, competitionId: second.id };
-  assert.equal(personScore([linked, other, manual]), 220);
+  assert.equal(personScore([linked, other, manual]), 260);
   assert.equal(personScore([manual, { ...manual, tier: 'B' }]), 160);
 });
 
@@ -145,14 +151,15 @@ test('a manual O-Rank winner neither hides linked evidence nor creates a public 
   const profileLink = 'href="/u/orank-qa?tab=achievements"';
   person.achievements = [linked];
   assert.ok(entrants().includes(profileLink), 'linked control');
+  const finalist = { ...linked, result: 'Finalist' };
   for (const rows of [
-    [manual, linked],
-    [linked, manual],
+    [manual, finalist],
+    [finalist, manual],
   ]) {
     person.achievements = rows;
     const html = entrants();
     assert.equal(html.split(profileLink).length - 1, 1);
-    assert.match(html, /Giải Nhất · 2026/);
+    assert.match(html, /Chung kết · 2026/);
     assert.match(html, /Hack @ Hustly 2026/);
     assert.match(html, /Có kết quả đã duyệt ở cuộc thi này \(demo\)/);
     assert.match(html, />Nhập tay</);
@@ -179,13 +186,13 @@ test('a manual O-Rank winner neither hides linked evidence nor creates a public 
 const { default: People } = await vite.ssrLoadModule(
   '/src/features/contest-detail/People.tsx',
 );
-function renderEntrants(achievements) {
+function renderEntrants(achievements, competitionId = linked.competitionId) {
   return renderToStaticMarkup(
     createElement(
       MemoryRouter,
       null,
       createElement(People, {
-        competitionId: linked.competitionId,
+        competitionId,
         entrants: [],
         vi: false,
         viewer: {
@@ -230,7 +237,8 @@ test('contest detail lists each linked season once for me without publishing pri
   );
 });
 
-test('recent O-Rank keeps the same credit as all results when an old ID has two titles', () => {
+test('recent O-Rank keeps the same credit as all results when an old ID has two titles', (t) => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-19T01:00:00Z'));
   const year = currentYear();
   const live = { ...linked, year };
   const retired = { ...live, competitionId: 'retired' };
@@ -253,15 +261,15 @@ test('recent O-Rank keeps the same credit as all results when an old ID has two 
 
   // The 15-point row keeps the title ambiguous even though Legacy Cup beats it.
   for (const allRecent of [rows, [...rows].reverse()]) {
-    assert.equal(personScore(allRecent), 220);
+    assert.equal(personScore(allRecent), 260);
     assert.deepEqual(metrics(allRecent), {
       counts: [3, 3],
-      points: [220, 220],
+      points: [260, 260],
     });
   }
   assert.deepEqual(metrics([...rows, { ...live, year: year - 2 }]), {
     counts: [4, 3],
-    points: [280, 220],
+    points: [320, 260],
   });
   const html = renderEntrants(rows);
   assert.match(html, />Manual entry</);
@@ -365,7 +373,7 @@ test('O-Rank preserves ambiguity when an ID survives only in the profile', (t) =
     [linked, retired, manual],
     [manual, retired, linked],
   ]) {
-    assert.equal(personScore(rows), 220);
+    assert.equal(personScore(rows), 260);
     saved.load(...rows.slice(0, 2));
     assert.equal(actions.addResult(rows[2]), true);
   }
@@ -411,20 +419,20 @@ test('O-Rank blocks new identical manual claims without coalescing ambiguous sav
   ]) {
     saved.load(...pair);
     assert.equal(actions.addResult(manual), true);
-    assert.equal(personScore(saved.rows()), 120);
+    assert.equal(personScore(saved.rows()), 160);
     assert.equal(actions.addResult(manual), false);
     const id = saved.rows().at(-1).id;
     actions.attachProof(id, 'sample.pdf');
     actions.approveDemo(id);
-    assert.equal(personScore(saved.rows()), 220);
+    assert.equal(personScore(saved.rows()), 260);
     assert.equal(
       actions.addResult({ ...manual, title: ' HACK@Hustly 2026 ' }),
       false,
     );
     assert.equal(actions.addResult(manual), false);
     assert.equal(saved.rows().length, 3);
-    assert.equal(personScore(saved.rows()), 220);
-    assert.equal(personScore([...saved.rows(), manual]), 320);
+    assert.equal(personScore(saved.rows()), 260);
+    assert.equal(personScore([...saved.rows(), manual]), 360);
   }
 });
 
@@ -462,9 +470,10 @@ test('O-Rank blocks manual year aliases before and after approval with conflicti
         [live, other],
         [other, live],
       ]) {
+        const base = pair.includes(live) && id === 'hack-at-hustly' ? 160 : 120;
         saved.load(...pair);
         assert.equal(actions.addResult(first), true, title);
-        assert.equal(personScore(saved.rows()), 120);
+        assert.equal(personScore(saved.rows()), base);
         assert.equal(
           actions.addResult(second),
           false,
@@ -473,7 +482,7 @@ test('O-Rank blocks manual year aliases before and after approval with conflicti
         const rowId = saved.rows().at(-1).id;
         actions.attachProof(rowId, 'new.pdf');
         actions.approveDemo(rowId);
-        assert.equal(personScore(saved.rows()), 220);
+        assert.equal(personScore(saved.rows()), base + 100);
         assert.equal(
           actions.addResult(second),
           false,
@@ -482,7 +491,7 @@ test('O-Rank blocks manual year aliases before and after approval with conflicti
         assert.deepEqual(saved.rows().slice(0, 2), pair);
         assert.equal(saved.rows().length, 3);
         // Legacy manual evidence already on disk cannot be attributed to either ID.
-        assert.equal(personScore([...saved.rows(), second]), 320);
+        assert.equal(personScore([...saved.rows(), second]), base + 200);
       }
     }
   }
@@ -500,7 +509,7 @@ test('O-Rank blocks both manual spellings when multiple catalog IDs have the sam
   ]) {
     saved.load(linked, { ...linked, competitionId: other.id }, first);
     assert.equal(actions.addResult(second), false);
-    assert.equal(personScore(saved.rows()), 220);
+    assert.equal(personScore(saved.rows()), 260);
     assert.equal(actions.addResult({ ...second, year: 2025 }), true);
   }
 });
@@ -520,10 +529,10 @@ test('O-Rank treats only spacing around the FactorZ hyphen as optional', (t) => 
     saved.load(first);
     assert.equal(actions.addResult(second), false);
   }
-  assert.equal(personScore([entry, { ...manual, title: 'FactorZ' }]), 130);
+  assert.equal(personScore([entry, { ...manual, title: 'FactorZ' }]), 160);
   assert.equal(
     personScore([entry, { ...manual, title: title.replace(' - ', ' ') }]),
-    130,
+    160,
   );
 });
 
@@ -547,7 +556,11 @@ for (const competitionId of [
           [entry, typed],
           [typed, entry],
         ]) {
-          assert.equal(personScore([first, second]), 30, typed.title);
+          assert.equal(
+            personScore([first, second]),
+            competitionId === 'factorz-tai-xinh-bo-mach' ? 60 : 30,
+            typed.title,
+          );
           saved.load(first);
           assert.equal(actions.addResult(second), false, typed.title);
         }
@@ -557,7 +570,7 @@ for (const competitionId of [
 }
 
 for (const [competitionId, tier, points] of [
-  ['factorz-tai-xinh-bo-mach', 'C', 30],
+  ['factorz-tai-xinh-bo-mach', 'B', 60],
   ['dao-canh-trai-dat-2026', 'A', 100],
 ]) {
   test(`O-Rank folds straight and curly quotes only for the full catalog title of ${competitionId}`, (t) => {
@@ -652,7 +665,7 @@ test('O-Rank rejects duplicates without rewriting a newer saved profile or losin
   assert.equal(actions.addResult(manual), false);
   assert.equal(saved.writes(), 0);
   assert.equal(getState().me.achievements[0].proofName, 'old.pdf');
-  assert.equal(personScore(getState().me.achievements), 60);
+  assert.equal(personScore(getState().me.achievements), 100);
   assert.equal(actions.addResult(undated), false);
   assert.equal(saved.writes(), 0);
   assert.equal(actions.addResult({ ...manual, year: 2025 }), true);
@@ -789,7 +802,7 @@ test('O-Rank retains unnamed legacy rows without assigning unsupported points', 
     personScore([{ ...blank, competitionId: null, verified: false }]),
     0,
   );
-  assert.equal(personScore([{ ...linked, title: '' }]), 60);
+  assert.equal(personScore([{ ...linked, title: '' }]), 100);
 });
 
 test('O-Rank repairs legacy IDs before proof, approval and removal in either order', (t) => {
@@ -866,4 +879,87 @@ test('the old HCORE name is gone from the source', () => {
     );
   for (const file of walk('src'))
     assert.doesNotMatch(readFileSync(file, 'utf8'), /hcore/i, file);
+});
+
+test('stored and new linked results use the same reviewed season without rewriting evidence', async (t) => {
+  const saved = savedProfile(t);
+  for (const [competitionId, tier, rank, points] of [
+    ['hack-at-hustly', 'B', 'A', 100],
+    ['factorz-tai-xinh-bo-mach', 'C', 'B', 60],
+  ]) {
+    const contest = byId.get(competitionId);
+    const old = {
+      ...linked,
+      competitionId,
+      title: contest.title,
+      tier,
+      id: 'old',
+      proofName: 'original.pdf',
+    };
+    const fresh = { ...old, tier: contestRank(contest).rank };
+    saved.load(old);
+    assert.equal(actions.addResult(fresh), false);
+    const rows = getState().me.achievements;
+    assert.equal(personScore(rows), points);
+    assert.equal(personScore([fresh]), points);
+    const board = (achievements) =>
+      rankRows({ ...getState().me, achievements });
+    assert.equal(rankOf(board(rows), 'me'), rankOf(board([fresh]), 'me'));
+    assert.equal(board(rows).find((r) => r.isMe).score, points);
+    for (const editable of [true, false]) {
+      const html = await renderAchievements(rows, editable);
+      assert.ok(html.includes('title="O-Rank ' + rank + '"'));
+      assert.ok(html.includes('+' + points + '<'));
+      assert.ok(html.includes(points + ' × 1'));
+      assert.equal(html.includes('original.pdf'), editable);
+    }
+    const publicHtml = renderEntrants(rows, competitionId);
+    assert.ok(publicHtml.includes('title="O-Rank ' + rank + '"'));
+    assert.ok(publicHtml.includes('>' + points + '</td>'));
+    assert.doesNotMatch(publicHtml, /original\.pdf/);
+    assert.equal(saved.writes(), 0);
+    actions.setLang('vi');
+    assert.deepEqual(saved.rows(), [old]);
+    saved.load({ ...old, verified: false });
+    assert.equal(actions.addResult(fresh), false);
+    assert.equal(personScore(getState().me.achievements), 0);
+    actions.approveDemo(old.id);
+    assert.deepEqual(saved.rows(), [old]);
+    assert.equal(personScore(saved.rows()), points);
+
+    saved.load();
+    assert.equal(actions.addResult(fresh), true);
+    const added = saved.rows()[0];
+    assert.equal(added.tier, rank);
+    actions.attachProof(added.id, 'new.pdf');
+    actions.approveDemo(added.id);
+    assert.equal(personScore(saved.rows()), points);
+  }
+});
+
+test('only a unique reviewed season can replace the saved rank in a score', async (t) => {
+  for (const record of [
+    { ...linked, competitionId: null },
+    { ...linked, competitionId: 'retired' },
+    { ...linked, year: 2025 },
+    { ...linked, competitionId: 'ht-test-1', tier: 'A' },
+    { ...linked, competitionId: 'if-design-student-award-2027' },
+  ]) {
+    assert.equal(personScore([record]), record.tier === 'A' ? 100 : 60);
+  }
+  const { seasons } = await vite.ssrLoadModule(
+    '/src/features/contest-ranking/seasons.ts',
+  );
+  const season = seasons.find((s) => s.competitionId === linked.competitionId);
+  const original = season.assessment;
+  t.after(() => {
+    season.assessment = original;
+  });
+  season.assessment = { ...original, reviewed: false };
+  assert.equal(personScore([linked]), 60);
+  season.assessment = original;
+  const duplicate = { ...season, id: 'duplicate' };
+  seasons.push(duplicate);
+  t.after(() => seasons.splice(seasons.indexOf(duplicate), 1));
+  assert.equal(personScore([linked]), 60);
 });

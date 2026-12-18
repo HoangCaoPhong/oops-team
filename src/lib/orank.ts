@@ -3,6 +3,7 @@ import type { Competition } from '../types';
 import { byId } from '../data';
 import { today } from '../../server/mockOverview.mjs';
 import { insights } from '../features/contest-detail/insights';
+import { seasons } from '../features/contest-ranking/seasons';
 import { scoreSeason } from '../features/contest-ranking/scoring';
 
 export type Rank = 'A' | 'B' | 'C';
@@ -96,8 +97,20 @@ function canCredit(a: Achievement): a is DatedAchievement {
   );
 }
 
+// Keep the original tier on the row. A year alone cannot identify a multi-year season.
+export function achievementRank(a: Achievement): Rank {
+  const id = a.competitionId?.trim();
+  if (!id || !byId.has(id) || !hasValidResultYear(a)) return a.tier;
+  const year = String(a.year);
+  const matches = seasons.filter(
+    (s) => s.competitionId === id && s.year === year,
+  );
+  if (matches.length !== 1) return a.tier;
+  return scoreSeason(matches[0].assessment)?.rank ?? a.tier;
+}
+
 function awardPoints(a: Achievement) {
-  return Math.round(RANK_POINTS[a.tier] * RESULT_WEIGHT[a.result]);
+  return Math.round(RANK_POINTS[achievementRank(a)] * RESULT_WEIGHT[a.result]);
 }
 
 export function achievementPoints(a: Achievement): number {
