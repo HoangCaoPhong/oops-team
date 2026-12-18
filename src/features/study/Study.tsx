@@ -12,7 +12,7 @@ import {
   Search,
   Speech,
 } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useStore } from '../../lib/store';
 import { fold } from '../../lib/format';
 import hero from './study-hero.webp';
@@ -35,21 +35,20 @@ export default function Study() {
   const completed = useStore((s) => s.completedLessons);
   const quizAnswers = useStore((s) => s.quizAnswers);
   const vi = lang === 'vi';
-  const [params, setParams] = useSearchParams();
+  const { search, hash } = useLocation();
+  const navigate = useNavigate();
+  const params = new URLSearchParams(search);
   const query = params.get('q') ?? '';
   const filter =
     filters.find((value) => value === params.get('topic')) ?? 'all';
   const terms = fold(query).match(/[a-z0-9]+/g) ?? [];
+  const replaceFilters = (next: URLSearchParams) =>
+    navigate({ search: next.toString(), hash }, { replace: true });
   const update = (key: string, value: string) => {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if (value) next.set(key, value);
-        else next.delete(key);
-        return next;
-      },
-      { replace: true },
-    );
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    return replaceFilters(next);
   };
 
   const visible = courses
@@ -98,7 +97,10 @@ export default function Study() {
               ? 'Từ ý tưởng đến sân khấu. Tập pitch, dựng demo và đưa sản phẩm lên môi trường chạy thật cùng đội.'
               : 'From idea to the stage. Practice your pitch, build your demo, and ship a working product with your team.'}
           </p>
-          <Link className="study-primary" to="#study-catalog">
+          <Link
+            className="study-primary"
+            to={{ search, hash: '#study-catalog' }}
+          >
             {vi ? 'Khám phá khóa học' : 'Explore courses'}{' '}
             <ArrowDown size={17} />
           </Link>
@@ -175,7 +177,7 @@ export default function Study() {
             <button
               className="study-text-link"
               type="button"
-              onClick={() => setParams({}, { replace: true })}
+              onClick={() => replaceFilters(new URLSearchParams())}
             >
               {vi ? 'Xem tất cả khóa học' : 'View all courses'}
             </button>
