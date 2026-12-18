@@ -48,31 +48,68 @@ export const RESULT_VI: Record<Result, string> = {
 };
 
 export interface Achievement {
+  /** Saved evidence has a row ID even in the read-only profile preview. */
+  id?: string;
   /** id of a competition on hustly, or null for one outside hustly */
   competitionId: string | null;
   title: string;
   tier: Tier;
   result: Result;
-  /** Older profiles may have evidence without a declared year. */
-  year?: number | null;
+  /** Preserve legacy JSON verbatim. Only validated numeric years participate. */
+  year?: unknown;
   /** Demo approval only. The app never uploads proof files. */
   verified: boolean;
 }
 
-export function achievementPoints(a: Achievement): number {
-  if (
-    !a.verified ||
-    (!a.title?.trim() && !byId.has(a.competitionId?.trim() ?? '')) ||
-    a.year == null ||
-    !Number.isInteger(a.year) ||
-    a.year > currentYear() ||
-    a.year < 2015
-  )
-    return 0;
+export const currentYear = () => Number(today().slice(0, 4));
+
+export function hasValidResultYear(
+  a: Pick<Achievement, 'year'>,
+): a is { year: number } {
+  return (
+    typeof a.year === 'number' &&
+    Number.isInteger(a.year) &&
+    a.year >= 2015 &&
+    a.year <= currentYear()
+  );
+}
+
+type DatedAchievement = Achievement & { year: number };
+
+function canCredit(a: Achievement): a is DatedAchievement {
+  return (
+    a.verified &&
+    (!!a.title?.trim() || byId.has(a.competitionId?.trim() ?? '')) &&
+    hasValidResultYear(a)
+  );
+}
+
+function awardPoints(a: Achievement) {
   return Math.round(TIER_POINTS[a.tier] * RESULT_WEIGHT[a.result]);
 }
 
-export const currentYear = () => Number(today().slice(0, 4));
+export function achievementPoints(a: Achievement): number {
+  return canCredit(a) ? awardPoints(a) : 0;
+}
+
+// Saved rows have IDs. Public demo data can repeat even the exact same award.
+export function achievementRowKeys(list: readonly Achievement[]) {
+  const occurrences = new Map<string, number>();
+  return list.map((a) => {
+    if (a.id) return 'row/' + a.id;
+    const key = JSON.stringify([
+      a.competitionId,
+      a.title,
+      a.year,
+      a.tier,
+      a.result,
+      a.verified,
+    ]);
+    const count = occurrences.get(key) ?? 0;
+    occurrences.set(key, count + 1);
+    return key + '/' + count;
+  });
+}
 
 // Search folding would conflate distinct titles such as C, C++ and C#.
 function resultTitle(title: string) {
@@ -85,11 +122,12 @@ function resultTitle(title: string) {
     .replace(/\s*@\s*/g, '@');
 }
 
-// Only relax separators beside a quoted catalog title. Keep A-B and A - B distinct.
-function catalogSeparators(title: string) {
+// Fold typography for full catalog matches only. Keep original names for other contests.
+function catalogTitle(title: string) {
   return title
-    .replace(/([”"])\s*[\p{Pd}−]\s*/gu, '$1 - ')
-    .replace(/\s*[\p{Pd}−]\s*([“"])/gu, ' - $1');
+    .replace(/[“”]/g, '"')
+    .replace(/"\s*[\p{Pd}−]\s*/gu, '" - ')
+    .replace(/\s*[\p{Pd}−]\s*"/gu, ' - "');
 }
 
 export function achievementKey(
@@ -97,17 +135,17 @@ export function achievementKey(
   profile: readonly Achievement[] = [],
   purpose: 'credit' | 'submission' = 'credit',
 ) {
-  if (a.year == null) return null;
+  if (!hasValidResultYear(a)) return null;
   const id = a.competitionId?.trim();
   if (id) return `${a.year}/id/${id}`;
   const original = resultTitle(a.title ?? '');
   if (!original) return null;
-  const name = catalogSeparators(original);
+  const name = catalogTitle(original);
   // Only a full catalog title may repeat the declared year as a suffix.
   const matches: string[] = [];
   let catalogName = name;
   for (const c of byId.values()) {
-    const title = catalogSeparators(resultTitle(c.title));
+    const title = catalogTitle(resultTitle(c.title));
     const years = title.match(/\b(?:19|20)\d{2}\b/g);
     if (years && !years.includes(String(a.year))) continue;
     if (!years && name === `${title} ${a.year}`) catalogName = title;
@@ -127,7 +165,7 @@ export function achievementKey(
         row.year !== a.year
       )
         return false;
-      const saved = catalogSeparators(resultTitle(row.title ?? ''));
+      const saved = catalogTitle(resultTitle(row.title ?? ''));
       return saved === catalogName || saved === `${catalogName} ${a.year}`;
     });
   if (!ambiguous) return `${a.year}/id/${matches[0]}`;
@@ -141,14 +179,14 @@ export function submissionKey(a: Achievement, profile: readonly Achievement[]) {
 
 // Preserve old records but credit only the best verified result for a competition in a given year.
 export function creditedResults(list: Achievement[]) {
-  const best = new Map<string | Achievement, Achievement>();
+  const best = new Map<string | Achievement, DatedAchievement>();
   for (const a of list) {
-    const points = achievementPoints(a);
-    if (!points) continue;
+    if (!canCredit(a)) continue;
+    const points = awardPoints(a);
     // Unresolved collisions stay separate, including two manual rows.
     const key = achievementKey(a, list) ?? a;
     const prev = best.get(key);
-    const previousPoints = prev ? achievementPoints(prev) : 0;
+    const previousPoints = prev ? awardPoints(prev) : 0;
     if (
       points > previousPoints ||
       (points === previousPoints &&

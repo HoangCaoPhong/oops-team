@@ -1,6 +1,11 @@
 /** Local demo only. Contacts, posts and actions stay in this browser. */
 import { useSyncExternalStore } from 'react';
-import { submissionKey, currentYear, RESULTS, type Achievement } from './hcore';
+import {
+  submissionKey,
+  hasValidResultYear,
+  RESULTS,
+  type Achievement,
+} from './hcore';
 import { peopleByHandle, seedPosts, type Post } from '../data/people';
 import { byId } from '../data';
 
@@ -106,8 +111,7 @@ function hydrate(raw: string): State {
           (a.title == null || typeof a.title === 'string') &&
           (a.competitionId == null || typeof a.competitionId === 'string') &&
           ['A', 'B', 'C'].includes(a.tier) &&
-          RESULTS.includes(a.result) &&
-          (a.year == null || Number.isInteger(a.year)),
+          RESULTS.includes(a.result),
       )
       .map((a: MyAchievement) => ({
         ...a,
@@ -311,13 +315,7 @@ export const actions = {
   ) => {
     const row = { ...result, id: localId(), verified: false };
     editResults((list) => {
-      if (
-        !row.title.trim() ||
-        !Number.isInteger(row.year) ||
-        row.year > currentYear() ||
-        row.year < 2015
-      )
-        return list;
+      if (!row.title.trim() || !hasValidResultYear(row)) return list;
       const key = submissionKey(row, list);
       return list.some((a) => submissionKey(a, list) === key)
         ? list
@@ -334,8 +332,7 @@ export const actions = {
       list.map((a) =>
         a.id === id &&
         a.proofName &&
-        a.year != null &&
-        a.year <= currentYear() &&
+        hasValidResultYear(a) &&
         (!a.competitionId || byId.has(a.competitionId))
           ? { ...a, verified: true }
           : a,

@@ -5,8 +5,10 @@ import { byId, competitions } from '../../data';
 import { actions, type MyAchievement } from '../../lib/store';
 import {
   achievementPoints,
+  achievementRowKeys,
   creditedResults,
   currentYear,
+  hasValidResultYear,
   RESULTS,
   RESULT_VI,
   RESULT_WEIGHT,
@@ -224,6 +226,7 @@ export default function Achievements({
   const { lang } = useT();
   const vi = lang === 'vi';
   const credited = creditedResults(list);
+  const rowKeys = achievementRowKeys(list);
   return (
     <div className="min-w-0 space-y-4">
       {editable && <AddAchievement />}
@@ -232,15 +235,18 @@ export default function Achievements({
           {vi ? 'Chưa có thành tích.' : 'No achievements yet.'}
         </p>
       )}
-      {list.map((a) => {
+      {list.map((a, index) => {
         const c = a.competitionId ? byId.get(a.competitionId) : null;
         const mine = editable ? (a as MyAchievement) : null;
-        const points = credited.includes(a) ? achievementPoints(a) : 0;
+        const validYear = hasValidResultYear(a);
+        const year =
+          typeof a.year === 'number' && Number.isInteger(a.year)
+            ? a.year
+            : null;
+        const points =
+          validYear && credited.includes(a) ? achievementPoints(a) : 0;
         return (
-          <article
-            key={mine?.id ?? a.title + a.year}
-            className="card min-w-0 space-y-3 p-4"
-          >
+          <article key={rowKeys[index]} className="card min-w-0 space-y-3 p-4">
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">
                 <h2 className="font-semibold">
@@ -254,7 +260,7 @@ export default function Achievements({
                 </h2>
                 <p className="mt-1.5 text-sm text-white/70">
                   {vi ? RESULT_VI[a.result] : a.result} ·{' '}
-                  {a.year ?? (vi ? 'Chưa rõ năm' : 'Year unknown')} ·{' '}
+                  {year ?? (vi ? 'Chưa rõ năm' : 'Year unknown')} ·{' '}
                   <TierBadge tier={a.tier} />
                 </p>
               </div>
@@ -302,7 +308,7 @@ export default function Achievements({
             )}
             {mine &&
               !a.verified &&
-              a.year != null &&
+              validYear &&
               (!mine.proofName ? (
                 <ProofInput
                   onFile={(name) => actions.attachProof(mine.id, name)}

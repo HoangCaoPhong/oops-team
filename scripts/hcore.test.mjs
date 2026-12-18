@@ -13,7 +13,7 @@ const vite = await createServer({
   logLevel: 'error',
 });
 after(() => vite.close());
-const { creditedResults, personScore } =
+const { achievementRowKeys, creditedResults, personScore, submissionKey } =
   await vite.ssrLoadModule('/src/lib/hcore.ts');
 const { byId } = await vite.ssrLoadModule('/src/data/index.ts');
 const { actions, getState } = await vite.ssrLoadModule('/src/lib/store.ts');
@@ -423,6 +423,62 @@ for (const competitionId of [
   });
 }
 
+for (const [competitionId, tier, points] of [
+  ['factorz-tai-xinh-bo-mach', 'C', 30],
+  ['dao-canh-trai-dat-2026', 'A', 100],
+]) {
+  test(`HCORE folds straight and curly quotes only for the full catalog title of ${competitionId}`, (t) => {
+    const saved = savedProfile(t);
+    const title = byId.get(competitionId).title;
+    const entry = { ...linked, competitionId, title, tier };
+    const swapped = title.includes('“')
+      ? title.replace(/[“”]/g, '"')
+      : title.replace(/"([^"]+)"/, '“$1”');
+    assert.notEqual(swapped, title);
+    for (const variant of [swapped, swapped.replace(' - ', '–')]) {
+      const typed = { ...manual, title: variant, tier };
+      for (const [first, second] of [
+        [entry, typed],
+        [typed, entry],
+      ]) {
+        saved.load({
+          ...first,
+          verified: false,
+          id: 'pending',
+          proofName: 'qa.pdf',
+        });
+        assert.equal(actions.addResult(second), false);
+        assert.equal(saved.writes(), 0);
+        actions.approveDemo('pending');
+        assert.equal(personScore(saved.rows()), points);
+        saved.load(...saved.rows());
+        assert.equal(actions.addResult(second), false);
+        assert.equal(saved.writes(), 0);
+        saved.load(first, second);
+        actions.setLang('vi');
+        assert.equal(saved.rows().length, 2);
+        assert.equal(personScore(getState().me.achievements), points);
+      }
+    }
+    const other = { ...manual, title: swapped + ' Junior', tier };
+    assert.equal(personScore([entry, other]), 2 * points);
+    const outside = { ...other, title: title + ' Junior' };
+    for (const pair of [
+      [other, outside],
+      [outside, other],
+    ]) {
+      saved.load(pair[0]);
+      assert.equal(actions.addResult(pair[1]), true);
+      assert.equal(personScore(pair), 2 * points);
+    }
+    const legacy = { ...entry, competitionId: 'retired', title: swapped };
+    const typed = { ...entry, competitionId: null };
+    saved.load(entry, legacy, typed);
+    assert.equal(actions.addResult({ ...typed, title: swapped }), false);
+    assert.equal(personScore(saved.rows()), 3 * points);
+  });
+}
+
 test('HCORE preserves significant punctuation outside season and quoted title separators', (t) => {
   const saved = savedProfile(t);
   const names = [
@@ -433,6 +489,10 @@ test('HCORE preserves significant punctuation outside season and quoted title se
     'C# Cup',
     '“A”-B Cup',
     '“A” - B Cup',
+    '"A" - B Cup',
+    '“C++” Cup',
+    '"C++" Cup',
+    '"C#" Cup',
     'Local Cup',
     'Local Cup 2026',
   ];
@@ -466,6 +526,19 @@ test('HCORE rejects duplicates without rewriting a newer saved profile or losing
   assert.deepEqual(saved.rows().slice(0, 2), original);
 });
 
+async function renderAchievements(list, editable = true) {
+  const { default: Achievements } = await vite.ssrLoadModule(
+    '/src/features/profile/Achievements.tsx',
+  );
+  return renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(Achievements, { list, editable }),
+    ),
+  );
+}
+
 test('HCORE keeps absent and null years through reload without approving or scoring them', async (t) => {
   const saved = savedProfile(t);
   const old = {
@@ -486,19 +559,86 @@ test('HCORE keeps absent and null years through reload without approving or scor
   assert.equal(Object.hasOwn(list[1], 'year'), false);
   assert.equal(list[1].proofName, 'saved.pdf');
   assert.equal(personScore(list), 0);
-  const { default: Achievements } = await vite.ssrLoadModule(
-    '/src/features/profile/Achievements.tsx',
-  );
-  const html = renderToStaticMarkup(
-    createElement(
-      MemoryRouter,
-      null,
-      createElement(Achievements, { list, editable: true }),
-    ),
-  );
+  const html = await renderAchievements(list);
   assert.match(html, /saved\.pdf/);
   assert.match(html, /Chưa rõ năm/);
   assert.doesNotMatch(html, /Duyệt thử/);
+});
+
+test('HCORE preserves malformed legacy years verbatim without credit, approval or duplicate matches', async (t) => {
+  const saved = savedProfile(t);
+  const years = ['', 'bad', '2026', false, 2026.5, [2026], { toString: null }];
+  const rows = years.flatMap((year, i) =>
+    [true, false].map((verified) => ({
+      ...linked,
+      year,
+      verified,
+      id: 'old-' + i + '-' + verified,
+      proofName: 'old-' + i + '.pdf',
+    })),
+  );
+  saved.load(...rows);
+  actions.setLang('vi');
+  assert.deepEqual(saved.rows(), rows);
+  saved.load(...saved.rows().reverse());
+  for (const row of rows) {
+    assert.equal(actions.addResult(row), false);
+    assert.equal(submissionKey(row, rows), null);
+    if (!row.verified) actions.approveDemo(row.id);
+  }
+  assert.equal(saved.writes(), 0);
+  const list = getState().me.achievements;
+  assert.deepEqual(list, [...rows].reverse());
+  assert.equal(personScore(list), 0);
+  const html = await renderAchievements(list);
+  assert.match(html, /old-2\.pdf/);
+  assert.equal(html.split('Chưa rõ năm').length - 1, rows.length);
+  assert.doesNotMatch(html, /Duyệt thử/);
+  const early = {
+    ...linked,
+    year: 2014,
+    id: 'early',
+    verified: false,
+    proofName: 'early.pdf',
+  };
+  const earlyHtml = await renderAchievements([early]);
+  assert.match(earlyHtml, /2014/);
+  assert.doesNotMatch(earlyHtml, /Duyệt thử/);
+  assert.equal(actions.addResult(manual), true);
+  const added = saved.rows().at(-1);
+  actions.attachProof(added.id, 'valid.pdf');
+  actions.approveDemo(added.id);
+  assert.equal(personScore(saved.rows()), 100);
+  assert.deepEqual(saved.rows().slice(0, -1), [...rows].reverse());
+});
+
+test('public achievement keys follow distinct competition and evidence IDs when rows move', async () => {
+  const other = { ...linked, competitionId: 'retired' };
+  assert.equal(new Set(achievementRowKeys([linked, { ...linked }])).size, 2);
+  const html = await renderAchievements(
+    [
+      { ...linked, id: 'one', proofName: 'private.pdf' },
+      { ...other, id: 'two', proofName: 'retired.pdf' },
+    ],
+    false,
+  );
+  assert.equal(html.split('<article').length - 1, 2);
+  assert.doesNotMatch(html, /\.pdf|Duyệt thử/);
+  for (const pair of [
+    [linked, other],
+    [linked, { ...linked, verified: false }],
+    [
+      { ...linked, id: 'one' },
+      { ...linked, id: 'two' },
+    ],
+  ]) {
+    const keys = achievementRowKeys(pair);
+    assert.notEqual(keys[0], keys[1]);
+    assert.deepEqual(
+      achievementRowKeys([...pair].reverse()),
+      [...keys].reverse(),
+    );
+  }
 });
 
 test('HCORE retains unnamed legacy rows without assigning unsupported points', (t) => {
