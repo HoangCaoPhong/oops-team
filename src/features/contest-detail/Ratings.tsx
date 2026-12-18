@@ -356,8 +356,12 @@ const VERDICT = {
   },
 };
 
+export type ReviewTab = 'participants' | 'experts';
+
 export default function Ratings({
   c,
+  tab,
+  setTab,
   insight,
   expert,
   vi,
@@ -366,6 +370,8 @@ export default function Ratings({
   setMine,
 }: {
   c: Competition;
+  tab: ReviewTab;
+  setTab: (tab: ReviewTab) => void;
   insight?: Insight;
   expert: Expert;
   vi: boolean;
@@ -373,7 +379,6 @@ export default function Ratings({
   mine: MyReview | null;
   setMine: (review: MyReview) => void;
 }) {
-  const [tab, setTab] = useState<'participants' | 'experts'>('participants');
   const [composing, setComposing] = useState(false);
   const counted = participantScore(reviews);
   const approved = reviews.filter((r) => r.verification === 'approved');
@@ -387,8 +392,9 @@ export default function Ratings({
   return (
     <section
       id="ratings"
+      tabIndex={-1}
       aria-labelledby="ratings-title"
-      className="cd-section"
+      className="cd-section scroll-mt-20"
     >
       <h2 id="ratings-title" className="cd-h2">
         {vi ? 'Xếp hạng & nhận xét' : 'Ratings & reviews'}
@@ -487,6 +493,24 @@ export default function Ratings({
         <div
           role="tablist"
           aria-label={vi ? 'Nguồn nhận xét' : 'Review source'}
+          onKeyDown={(event) => {
+            if (
+              event.altKey ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.shiftKey
+            )
+              return;
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            const next = tab === 'participants' ? 'experts' : 'participants';
+            setTab(next);
+            event.currentTarget
+              .querySelector<HTMLButtonElement>(
+                `[aria-controls="reviews-${next}"]`,
+              )
+              ?.focus();
+          }}
           className="inline-flex rounded-full bg-white/[.06] p-1 text-sm"
         >
           {(
@@ -499,6 +523,7 @@ export default function Ratings({
               key={id}
               role="tab"
               type="button"
+              tabIndex={tab === id ? 0 : -1}
               aria-selected={tab === id}
               aria-controls={'reviews-' + id}
               onClick={() => setTab(id)}
@@ -591,7 +616,7 @@ export default function Ratings({
                   ? 'Nhận xét người thi'
                   : 'Entrant reviews'
             }
-            className="flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 pb-2 sm:scroll-px-8 sm:px-8 [scrollbar-width:thin]"
+            className="relative flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 pb-2 sm:scroll-px-8 sm:px-8 [scrollbar-width:thin]"
           >
             {tab === 'experts'
               ? experts.map((r) => (

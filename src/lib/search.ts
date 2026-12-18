@@ -89,8 +89,9 @@ export function searchCompetitions(
 
   const scored = list
     .map((c) => {
-      const title = tokens(c.title).split(' ');
-      const titleWords = normalize(c.title).split(' ');
+      // Keep literal prefixes such as "Comp" when "Computer Science" becomes "programming".
+      const literal = normalize(c.title);
+      const title = [...literal.split(' '), ...tokens(c.title).split(' ')];
       const fields = tokens(
         [
           c.organizer,
@@ -104,7 +105,7 @@ export function searchCompetitions(
         ].join(' '),
       ).split(' ');
       const audience = c.openTo.map(tokens);
-      let score = normalize(c.title).includes(exact) ? 10 : 0;
+      let score = literal.includes(exact) ? 10 : 0;
       if (
         teamSize !== undefined &&
         (c.teamMax == null || teamSize < c.teamMin || teamSize > c.teamMax)
@@ -128,7 +129,7 @@ export function searchCompetitions(
           if (tokens(c.location) !== t) return null;
         } else if (t === 'international') {
           if (c.scope !== 'international') return null;
-        } else if (title.includes(t) || titleWords.includes(t)) score += 3;
+        } else if (title.includes(t)) score += 3;
         else if (fields.includes(t)) score += 1;
         else if (t.length >= 4 && title.some((word) => word.startsWith(t)))
           score += 0.5;

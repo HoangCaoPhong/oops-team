@@ -65,7 +65,8 @@ export function searchParams(q: string, filters: Filters, page = 1) {
   const params = new URLSearchParams();
   if (q.trim()) params.set('q', q.trim().slice(0, 200));
   for (const field of fields)
-    for (const choice of filters[field]) params.append(field, choice);
+    for (const choice of filterOptions[field])
+      if (filters[field].includes(choice)) params.append(field, choice);
   if (page > 1) params.set('page', String(page));
   return params;
 }

@@ -14,9 +14,15 @@ import NotFound from '../../pages/NotFound';
 import { CompetitionTags } from '../search/CompetitionCard';
 import { participantScore, scoreSeason } from '../contest-ranking/scoring';
 import { insights } from '../contest-detail/insights';
+import SectionLink from '../contest-detail/SectionLink';
 import ORankBadge from '../contest-detail/ORankBadge';
-import Ratings, { StarRow } from '../contest-detail/Ratings';
-import { readMine, withMine, type MyReview } from '../contest-detail/shared';
+import Ratings, { StarRow, type ReviewTab } from '../contest-detail/Ratings';
+import {
+  formatRankPoints,
+  readMine,
+  withMine,
+  type MyReview,
+} from '../contest-detail/shared';
 import ORankPanel from '../contest-detail/ORankPanel';
 import Products from '../contest-detail/Products';
 import People from '../contest-detail/People';
@@ -34,6 +40,7 @@ export default function CompetitionDetail() {
   const c = byId.get(id);
   const insight = c ? insights[c.id] : undefined;
   const [mine, setMine] = useState<MyReview | null>(() => readMine(id));
+  const [reviewTab, setReviewTab] = useState<ReviewTab>('participants');
 
   useLayoutEffect(() => {
     const dialog = page.current!;
@@ -96,6 +103,7 @@ export default function CompetitionDetail() {
               'Not assessed'
             ),
           href: '#ratings',
+          onActivate: () => setReviewTab('experts'),
         },
         {
           label: vi ? 'Người thi' : 'Entrants',
@@ -104,13 +112,14 @@ export default function CompetitionDetail() {
             ? `${entrants.count} đã xác minh`
             : `${entrants.count} verified`,
           href: '#ratings',
+          onActivate: () => setReviewTab('participants'),
         },
         {
           label: 'O-Rank',
           value: expert?.rank ?? '–',
           sub:
             expert?.rank && expert.score != null
-              ? `${num(expert.score, 0)}/100`
+              ? `${formatRankPoints(expert.score, vi)}/100`
               : vi
                 ? 'Chưa xếp hạng'
                 : 'Unranked',
@@ -250,7 +259,7 @@ export default function CompetitionDetail() {
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <StatusBadge status={status ?? c.status} lang={lang} />
                   {insight && (
-                    <span className="text-xs text-white/60">
+                    <span className="text-xs font-medium text-amber-200">
                       {vi
                         ? 'Đánh giá và xếp hạng là dữ liệu minh họa'
                         : 'Ratings and rank are demo data'}
@@ -262,6 +271,7 @@ export default function CompetitionDetail() {
                 </div>
               </div>
               <ORankBadge
+                demo={!!insight}
                 rank={expert?.rank ?? null}
                 score={expert?.score ?? null}
                 vi={vi}
@@ -297,12 +307,13 @@ export default function CompetitionDetail() {
                   className="min-w-[108px] flex-1 border-white/10 px-3 py-3.5 text-center not-first:border-l"
                 >
                   {s.href ? (
-                    <a
-                      href={s.href}
+                    <SectionLink
+                      hash={s.href}
+                      onActivate={s.onActivate}
                       className="block rounded-lg hover:bg-white/5"
                     >
                       {inner}
-                    </a>
+                    </SectionLink>
                   ) : (
                     inner
                   )}
@@ -411,6 +422,8 @@ export default function CompetitionDetail() {
 
           <Ratings
             c={c}
+            tab={reviewTab}
+            setTab={setReviewTab}
             insight={insight}
             expert={expert}
             vi={vi}
@@ -433,6 +446,14 @@ export default function CompetitionDetail() {
             key={'p' + c.id}
             competitionId={c.id}
             entrants={insight?.entrants ?? []}
+            viewer={{
+              handle: 'me',
+              name: me.name,
+              headline: me.headline,
+              school: me.school,
+              skills: me.skills,
+              achievements: me.achievements,
+            }}
             vi={vi}
           />
         </div>
