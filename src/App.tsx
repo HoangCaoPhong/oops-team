@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { useT } from './lib/i18n';
 import Layout from './components/Layout';
@@ -10,7 +10,10 @@ import Leaderboard from './features/profile/Leaderboard';
 import RankingPage from './features/contest-ranking/RankingPage';
 import ContestLeaderboard from './features/contest-ranking/ContestLeaderboard';
 import Activities from './features/profile/Activities';
+import Study from './features/study/Study';
 import NotFound from './pages/NotFound';
+
+const StudyCourse = lazy(() => import('./features/study/StudyCourse'));
 
 export default function App() {
   const { pathname, hash } = useLocation();
@@ -35,6 +38,21 @@ export default function App() {
           <Route index element={<Leaderboard />} />
           <Route path="contests" element={<ContestLeaderboard />} />
         </Route>
+        <Route path="study" element={<Study />} />
+        <Route
+          path="study/:courseId/:lessonId?"
+          element={
+            <Suspense
+              fallback={
+                <p role="status" className="py-8">
+                  {lang === 'vi' ? 'Đang tải khóa học…' : 'Loading course…'}
+                </p>
+              }
+            >
+              <StudyCourse />
+            </Suspense>
+          }
+        />
         <Route path="your-activities" element={<Activities />} />
         <Route path="u/:handle" element={<Profile />} />
         <Route path="me" element={<Profile />} />

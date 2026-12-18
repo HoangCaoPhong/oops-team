@@ -26,6 +26,7 @@ export default function Footer() {
             <Link to="/">{t('home')}</Link>
             <Link to="/projects">{t('projects')}</Link>
             <Link to="/leaderboard">{t('people')}</Link>
+            <Link to="/study">{t('study')}</Link>
             <Link to="/your-activities">{t('activities')}</Link>
           </div>
         </div>

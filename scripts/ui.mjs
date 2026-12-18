@@ -379,6 +379,60 @@ async function contestRanking(page) {
   assert.equal(await page.getByRole('searchbox').inputValue(), 'circuit');
 }
 
+async function study(page, mobile) {
+  await page.goto('/study?topic=build');
+  if (mobile) await button(page, 'Menu').click();
+  const studyTab = page
+    .locator('#site-nav')
+    .getByRole('link', { name: 'Study', exact: true });
+  assert.equal(await studyTab.getAttribute('aria-current'), 'page');
+  if (mobile) await button(page, 'Menu').click();
+
+  await link(page, 'Khám phá khóa học').click();
+  await page.waitForURL('**/study?topic=build#study-catalog');
+  const catalog = page.locator('#study-catalog');
+  await button(page, 'Pitching & trình bày').click();
+  await page.waitForURL('**/study?topic=pitch#study-catalog');
+  assert.ok((await catalog.boundingBox()).y < 180);
+  const query = page.getByRole('searchbox', { name: 'Tìm khóa học' });
+  await query.fill('3');
+  await page.waitForURL('**/study?topic=pitch&q=3#study-catalog');
+  assert.equal(await catalog.getByRole('article').count(), 1);
+  await check(page, 'study catalog');
+
+  await link(page, 'Pitching trong 3 phút').click();
+  await link(page, 'Bắt đầu học').click();
+  await button(page, 'Đánh dấu hoàn thành').click();
+  await link(page, 'Bài tiếp theo').click();
+  await button(page, 'Đánh dấu hoàn thành').click();
+  const reading = page.locator('.study-reading');
+  await reading.getByRole('link', { name: 'Bài test cuối khóa' }).click();
+  await page.waitForURL('**/study/pitching/quiz');
+  await page
+    .getByRole('heading', { name: 'Bài test cuối khóa', exact: true })
+    .waitFor();
+  const questions = reading.locator('fieldset');
+  assert.equal(await questions.count(), 3);
+  await check(page, 'study quiz');
+  for (const [index, choice] of [0, 0, 2].entries())
+    await questions.nth(index).getByRole('radio').nth(choice).check();
+  await button(page, 'Nộp bài test').click();
+  const score = page.getByText('Kết quả: 2/3 câu đúng', { exact: true });
+  await score.waitFor();
+  assert.equal(await page.getByRole('progressbar').getAttribute('value'), '3');
+  assert.equal(await reading.getByText(/Đáp án đúng:/).count(), 1);
+  await page.reload();
+  await score.waitFor();
+  await check(page, 'study quiz result');
+
+  await button(page, 'Làm lại bài test').click();
+  assert.equal(await reading.locator('input:checked').count(), 0);
+  for (const [index, choice] of [1, 0, 2].entries())
+    await questions.nth(index).getByRole('radio').nth(choice).check();
+  await button(page, 'Nộp bài test').click();
+  await page.getByText('Kết quả: 3/3 câu đúng', { exact: true }).waitFor();
+}
+
 try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -407,12 +461,13 @@ try {
     await ideas(page);
     await contestRanking(page);
     await contestRankNavigation(page);
+    await study(page, width < 1024);
     await recovery(page);
     await ctx.close();
     console.log(
       'PASS',
       width,
-      'contest reviews, search, profile, social, contest ranking, response ordering, retry and storage recovery',
+      'contest reviews, search, profile, social, contest ranking, response ordering, retry, storage recovery and Study',
     );
   }
   assert.deepEqual(errors, []);
