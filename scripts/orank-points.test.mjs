@@ -14,6 +14,7 @@ const vite = await createServer({
 });
 after(() => vite.close());
 const {
+  achievementRank,
   achievementRowKeys,
   contestRank,
   creditedResults,
@@ -22,9 +23,11 @@ const {
   provisionalRank,
   submissionKey,
 } = await vite.ssrLoadModule('/src/lib/orank.ts');
-const { people } = await vite.ssrLoadModule('/src/data/people.ts');
+const { people, peopleByHandle } = await vite.ssrLoadModule(
+  '/src/data/people.ts',
+);
 const { readFileSync, readdirSync } = await import('node:fs');
-const { byId } = await vite.ssrLoadModule('/src/data/index.ts');
+const { byId, competitions } = await vite.ssrLoadModule('/src/data/index.ts');
 const { actions, getState } = await vite.ssrLoadModule('/src/lib/store.ts');
 const { rankRows, rankOf } = await vite.ssrLoadModule(
   '/src/features/profile/ranking.ts',
@@ -117,7 +120,6 @@ test('O-Rank does not attach a manual entry to one of several possible IDs', (t)
 });
 
 test('a manual O-Rank winner neither hides linked evidence nor creates a public contest link', async (t) => {
-  const { peopleByHandle } = await vite.ssrLoadModule('/src/data/people.ts');
   const { default: Detail } = await vite.ssrLoadModule(
     '/src/features/competitions/CompetitionDetail.tsx',
   );
@@ -883,6 +885,8 @@ test('the old HCORE name is gone from the source', () => {
 
 test('stored and new linked results use the same reviewed season without rewriting evidence', async (t) => {
   const saved = savedProfile(t);
+  // People initially selects the first entrant. Isolate the viewer from seeded winners.
+  t.mock.method(peopleByHandle, 'values', () => [].values());
   for (const [competitionId, tier, rank, points] of [
     ['hack-at-hustly', 'B', 'A', 100],
     ['factorz-tai-xinh-bo-mach', 'C', 'B', 60],
@@ -914,8 +918,17 @@ test('stored and new linked results use the same reviewed season without rewriti
       assert.equal(html.includes('original.pdf'), editable);
     }
     const publicHtml = renderEntrants(rows, competitionId);
-    assert.ok(publicHtml.includes('title="O-Rank ' + rank + '"'));
-    assert.ok(publicHtml.includes('>' + points + '</td>'));
+    const profile =
+      publicHtml.split('<article')[1]?.split('</article>')[0] ?? '';
+    assert.match(profile, /href="\/u\/me\?tab=achievements"/);
+    assert.match(profile, /Local QA/);
+    const result = profile
+      .split('<tr')
+      .map((row) => row.split('</tr>')[0])
+      .find((row) => row.includes('href="/c/' + competitionId + '"'));
+    assert.ok(result, competitionId);
+    assert.ok(result.includes('title="O-Rank ' + rank + '"'));
+    assert.ok(result.includes('>' + points + '</td>'));
     assert.doesNotMatch(publicHtml, /original\.pdf/);
     assert.equal(saved.writes(), 0);
     actions.setLang('vi');
@@ -962,4 +975,47 @@ test('only a unique reviewed season can replace the saved rank in a score', asyn
   seasons.push(duplicate);
   t.after(() => seasons.splice(seasons.indexOf(duplicate), 1));
   assert.equal(personScore([linked]), 60);
+});
+
+test('a range overlapping a single-year season keeps the saved tier in either order', async (t) => {
+  const { seasons } = await vite.ssrLoadModule(
+    '/src/features/contest-ranking/seasons.ts',
+  );
+  const original = [...seasons];
+  t.after(() => seasons.splice(0, seasons.length, ...original));
+  const season = original.find((s) => s.competitionId === linked.competitionId);
+  const old = Object.freeze({ ...linked, proofName: 'original.pdf' });
+  for (const year of [
+    '2025–2026',
+    '2026–2027',
+    '2025–2027',
+    '2025-2026',
+    'unknown',
+    '2027–2025',
+  ]) {
+    const extra = { ...season, id: 'other', year, assessment: undefined };
+    for (const pair of [
+      [season, extra],
+      [extra, season],
+    ]) {
+      seasons.splice(0, seasons.length, ...pair);
+      assert.equal(achievementRank(old), 'B', year);
+      assert.equal(personScore([old]), 60);
+    }
+  }
+  const separate = { ...season, id: 'past', year: '2024–2025' };
+  seasons.splice(0, seasons.length, season, separate, {
+    ...season,
+    id: 'foreign',
+    competitionId: 'other',
+    year: '2025–2026',
+  });
+  assert.equal(personScore([old]), 100);
+});
+
+test('a duplicate catalog ID cannot identify a reviewed rank', (t) => {
+  const copy = { ...byId.get(linked.competitionId), title: 'Other contest' };
+  competitions.push(copy);
+  t.after(() => competitions.splice(competitions.indexOf(copy), 1));
+  assert.equal(achievementRank(linked), 'B');
 });
