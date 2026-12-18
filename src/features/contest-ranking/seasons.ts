@@ -1,5 +1,6 @@
 import { competitions } from '../../data';
 import type { Assessment, ParticipantReview } from './scoring';
+import { insights } from '../contest-detail/insights';
 
 export type Season = {
   id: string;
@@ -131,7 +132,9 @@ export const seasons: Season[] = [
       year: startYear === endYear ? startYear : startYear + '–' + endYear,
       competitionId: competition.id,
       upcoming: competition.status === 'Upcoming',
-      sample: competition.id === 'ht-test-1',
+      sample: competition.id === 'ht-test-1' || !!insights[competition.id],
+      assessment: insights[competition.id]?.assessment,
+      reviews: insights[competition.id]?.reviews,
     };
   }),
 ];
