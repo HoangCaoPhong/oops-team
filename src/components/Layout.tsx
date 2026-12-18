@@ -85,7 +85,7 @@ export default function Layout() {
             }}
             onClick={() => setOpen(false)}
             aria-label={lang === 'vi' ? 'Điều hướng chính' : 'Main navigation'}
-            className={`absolute top-full left-0 max-h-[calc(100dvh-4rem)] w-full flex-col gap-3 overflow-y-auto bg-ink px-5 pt-1.5 pb-5 text-sm text-white/70 ${open ? 'flex' : 'hidden'} lg:static lg:flex lg:max-h-none lg:w-auto lg:flex-row lg:gap-5 lg:overflow-visible lg:bg-transparent lg:p-0 xl:absolute xl:top-1/2 xl:left-1/2 xl:-translate-x-1/2 xl:-translate-y-1/2 xl:gap-10`}
+            className={`absolute top-full left-0 max-h-[calc(100dvh-4rem)] w-full grid-cols-1 gap-3 overflow-y-auto scroll-py-1.5 [@media(height<22.25rem)]:grid-cols-2 bg-ink px-5 pt-1.5 pb-5 text-sm text-white/70 ${open ? 'grid' : 'hidden'} lg:static lg:flex lg:max-h-none lg:w-auto lg:flex-row lg:gap-5 lg:overflow-visible lg:bg-transparent lg:p-0 xl:absolute xl:top-1/2 xl:left-1/2 xl:-translate-x-1/2 xl:-translate-y-1/2 xl:gap-10`}
           >
             <Link
               ref={firstLink}
@@ -127,10 +127,10 @@ export default function Layout() {
             >
               {t('activities')}
             </Link>
-            <NavLink to="/about" className="nav-item">
+            <NavLink to="/about" className="nav-item max-[30rem]:col-span-full">
               {t('aboutPage')}
             </NavLink>
-            <div className="flex gap-3 lg:hidden">
+            <div className="flex gap-3 max-[30rem]:col-span-full lg:hidden">
               {create}
               {langButton}
             </div>

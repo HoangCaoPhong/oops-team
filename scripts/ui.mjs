@@ -187,12 +187,60 @@ async function ideas(page) {
   assert.equal(await page.getByText('Gợi ý thử nghiệm').count(), 0);
 }
 
+async function landscapeMenu(page) {
+  const original = page.viewportSize();
+  const menu = button(page, 'Menu');
+  const nav = page.locator('#site-nav');
+  for (const width of [568, 390]) {
+    await page.setViewportSize({ width, height: 320 });
+    for (const lang of ['vi', 'en']) {
+      await menu.press('Space');
+      await nav.locator('a:focus').waitFor();
+      // Measure before focusing a control can scroll it into view.
+      const clipped = await nav.evaluate((el) => {
+        const bounds = el.getBoundingClientRect();
+        const bottom = Math.min(bounds.bottom, globalThis.innerHeight);
+        return [...el.querySelectorAll('a, button')]
+          .filter((item) => {
+            const r = item.getBoundingClientRect();
+            return !r.height || r.top < bounds.top || r.bottom > bottom;
+          })
+          .map((item) => item.textContent);
+      });
+      assert.deepEqual(
+        clipped,
+        [],
+        'Clipped menu at ' + width + 'x320 (' + lang + ')',
+      );
+      const action =
+        lang === 'vi' ? 'Switch to English' : 'Chuyển sang tiếng Việt';
+      await button(page, action).press('Enter');
+    }
+  }
+  await page.setViewportSize({ width: 320, height: 240 });
+  await menu.press('Enter');
+  await nav.locator('a:focus').waitFor();
+  const count = await nav.locator('a, button').count();
+  for (let i = 1; i < count; i++) await page.keyboard.press('Tab');
+  const last = nav.locator('button:focus');
+  const rect = await last.boundingBox();
+  assert(
+    rect && rect.y >= 64 && rect.y + rect.height <= 240,
+    'Tab reveals language button',
+  );
+  await page.keyboard.press('Escape');
+  assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+  assert(await menu.evaluate((el) => el.matches(':focus')));
+  await page.setViewportSize(original);
+}
+
 async function about(page) {
   await page.goto('/projects');
   const menu = button(page, 'Menu');
   const nav = page.locator('#site-nav');
   const mobile = await menu.isVisible();
   if (mobile) {
+    await landscapeMenu(page);
     await menu.press('Enter');
     await nav.locator('a:focus').waitFor();
     await page.keyboard.press('Escape');
