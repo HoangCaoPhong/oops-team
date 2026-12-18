@@ -91,6 +91,18 @@ test('cards, filters, search and summaries agree on registration after the snaps
 test('each real title finds its own competition first', () => {
   for (const c of competitions) assert.equal(ids(c.title)[0], c.id, c.title);
 });
+test('the same filter selection has one URL regardless of click order', () => {
+  const filters = readFilters(
+    new URLSearchParams('openTo=High+School+Student'),
+  );
+  const type = ['Research / Paper', 'Hackathon'];
+  const link = searchParams('', { ...filters, type });
+  assert.deepEqual(link.getAll('type'), ['Hackathon', 'Research / Paper']);
+  assert.deepEqual(type, ['Research / Paper', 'Hackathon']);
+  assert.equal(link.toString(), searchParams('', readFilters(link)).toString());
+  assert.equal(link.has('q'), false);
+  assert.deepEqual(link.getAll('openTo'), ['High School Student']);
+});
 test('filter links round trip, remove unknown and duplicate values, keep all constraints', () => {
   const f = readFilters(
     new URLSearchParams(

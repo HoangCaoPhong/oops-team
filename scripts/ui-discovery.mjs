@@ -79,6 +79,8 @@ try {
     await page.getByRole('link', { name: 'Trang trước' }).click();
 
     const input = page.locator('input[name=q]');
+    const checkbox = (name) =>
+      page.getByRole('checkbox', { name, exact: true });
     await input.fill('American Computer');
     await input.press('Enter');
     const target = page.locator('#comp-acsl-2026-2027');
@@ -91,6 +93,93 @@ try {
     if (width < 1024) await button('Xem 1 kết quả').click();
     await page.waitForURL('**/*openTo=High+School+Student');
     const filtered = page.url();
+    if (width === 390 || width === 1216) {
+      await input.fill('HIR Academic');
+      await page.goBack();
+      await page.waitForURL('**/?q=American+Computer');
+      assert.equal(await input.inputValue(), 'American Computer');
+      await page.goForward();
+      await page.waitForURL(filtered);
+      assert.equal(await input.inputValue(), 'American Computer');
+      await target.waitFor();
+      await page
+        .locator('#overview-body a[href^="/c/acsl-2026-2027?"]')
+        .waitFor();
+
+      // Hold the previous overview until a different draft has been applied by a filter.
+      const api = '**/api/ai-overview';
+      const queries = [];
+      const recordQuery = (request) => {
+        if (request.url().endsWith('/api/ai-overview'))
+          queries.push(request.postDataJSON().query);
+      };
+      page.on('request', recordQuery);
+      let release;
+      const pending = new Promise((resolve) => {
+        release = resolve;
+      });
+      await page.route(
+        api,
+        async (route) => {
+          await pending;
+          await route.fulfill({
+            json: {
+              source: 'mock',
+              summary: 'STALE ACSL',
+              picks: [{ id: 'acsl-2026-2027', reason: 'Old result' }],
+              tips: [],
+            },
+          });
+        },
+        { times: 1 },
+      );
+      const started = page.waitForRequest(api);
+      await page.reload();
+      await started;
+      try {
+        await input.fill('HIR Acad');
+        assert.equal(page.url(), filtered);
+        await target.waitFor();
+        if (width < 1024) await button('Bộ lọc').click();
+        const research = checkbox('Nghiên cứu');
+        const hackathon = checkbox('Hackathon');
+        assert(await research.isEnabled());
+        assert(await hackathon.isDisabled());
+        const count = (box) =>
+          box.locator('..').locator('[aria-hidden=true]').innerText();
+        assert.equal(await count(research), '1');
+        assert.equal(await count(hackathon), '0');
+        assert.deepEqual(queries, ['American Computer']);
+        await research.check();
+        if (width < 1024) await button('Xem 1 kết quả').click();
+        await page.locator('#comp-hir-writing-2026').waitFor();
+        await page
+          .locator('#overview-body a[href^="/c/hir-writing-2026?"]')
+          .waitFor();
+      } finally {
+        page.off('request', recordQuery);
+        release();
+      }
+      assert.deepEqual(queries, ['American Computer', 'HIR Acad']);
+      await page.waitForLoadState('networkidle');
+      assert.doesNotMatch(
+        await page.locator('#overview-body').innerText(),
+        /STALE ACSL/,
+      );
+      assert.equal(new URL(page.url()).searchParams.get('q'), 'HIR Acad');
+      await page.goBack();
+      await page.waitForURL(filtered);
+      assert.equal(await input.inputValue(), 'American Computer');
+      if (width === 390) {
+        await input.fill('zz-no-match');
+        await button('Bộ lọc').click();
+        await button('Xem 0 kết quả').click();
+        await page.waitForURL('**/?q=zz-no-match&openTo=High+School+Student');
+        assert.equal(await cards.count(), 0);
+        await page.goBack();
+        await page.waitForURL(filtered);
+      }
+    }
     await target.click();
     const detail = page.getByRole('dialog', { name: /American Computer/ });
     await detail.waitFor();
@@ -175,6 +264,7 @@ try {
 
     await input.fill('');
     if (width < 1024) await button('Bộ lọc').click();
+    assert(await checkbox('Hackathon').isEnabled());
     await page
       .getByRole('checkbox', { name: 'Học sinh THPT', exact: true })
       .check();
@@ -187,6 +277,24 @@ try {
     await input.press('Enter');
     await button('Xem tất cả cuộc thi').click();
     await page.locator('#comp-ht-test-1').waitFor();
+    if (width === 390 || width === 1216) {
+      if (width < 1024) await button('Bộ lọc').click();
+      await checkbox('Nghiên cứu').check();
+      const single = page.url();
+      await checkbox('Hackathon').check();
+      if (width < 1024) await button('Đóng bộ lọc').click();
+      const both = page.url();
+      await input.press('Enter');
+      await page.goBack();
+      await page.waitForURL(single);
+      assert.deepEqual(new URL(page.url()).searchParams.getAll('type'), [
+        'Research / Paper',
+      ]);
+      await page.goForward();
+      await page.waitForURL(both);
+      await page.goto('/');
+      await page.locator('#comp-ht-test-1').waitFor();
+    }
     await page.getByPlaceholder('Dán link hoặc tên cuộc thi').fill('demo');
     await button('Gửi').click();
     await page.getByText(/Bản dựng thử chưa gửi/).waitFor();
