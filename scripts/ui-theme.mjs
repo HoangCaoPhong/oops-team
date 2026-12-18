@@ -5,7 +5,12 @@ import { chromium } from 'playwright';
 import { server } from '../server/serve.mjs';
 
 process.env.AI_PROVIDER = 'rules';
-const browser = await chromium.launch({ chromiumSandbox: true });
+// The headless shell has no usable sandbox on GitHub's Ubuntu runner.
+const hostedLinux =
+  process.platform === 'linux' &&
+  process.env.GITHUB_ACTIONS === 'true' &&
+  process.env.RUNNER_ENVIRONMENT === 'github-hosted';
+const browser = await chromium.launch({ chromiumSandbox: !hostedLinux });
 const errors = [];
 const picker = (page) => page.getByRole('combobox', { name: 'Giao diện' });
 async function checkTheme(page, theme) {
