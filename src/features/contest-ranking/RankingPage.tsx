@@ -13,17 +13,17 @@ export default function RankingPage() {
       >
         <NavLink
           end
-          to="/leaderboard"
-          className="nav-item px-4 text-sm text-white/70"
-        >
-          {vi ? 'Người thi' : 'Competitors'}
-        </NavLink>
-        <NavLink
-          end
           to="/leaderboard/contests"
           className="nav-item px-4 text-sm text-white/70"
         >
           {vi ? 'Cuộc thi' : 'Competitions'}
+        </NavLink>
+        <NavLink
+          end
+          to="/leaderboard"
+          className="nav-item px-4 text-sm text-white/70"
+        >
+          {vi ? 'Người thi' : 'Competitors'}
         </NavLink>
       </nav>
       <Outlet />
