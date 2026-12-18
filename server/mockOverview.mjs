@@ -1,7 +1,9 @@
+// Shared by the browser and server. Preserve the source's clock and deadline type.
+import { hasTopicEvidence } from './related.mjs';
 import {
   today,
   registrationOpen,
-  canCountDown,
+  registrationState,
   registrationDay,
   deadlineRows,
   isActiveCandidate,
@@ -19,7 +21,7 @@ export function looksVietnamese(text) {
 export const MAX_IDS = 8;
 export const axes = ['audience', 'team', 'topic', 'deadline'];
 const viNames = {
-  'High School Student': 'học sinh',
+  'High School Student': 'học sinh THPT',
   'University Student': 'sinh viên',
   'Graduate / Postgraduate': 'sau đại học',
   Professional: 'người đi làm',
@@ -65,8 +67,27 @@ export function teamLabel({ teamMin: min, teamMax: max }, lang) {
   return vi ? 'Đội ' + n + ' người' : 'Teams of ' + n;
 }
 
-function deadlineText(c, lang) {
-  return deadlineRows(c, lang)
+export function sourceHost(c) {
+  try {
+    const url = new URL(c.deadlineSource);
+    if (url.protocol === 'https:' && !url.username && !url.password)
+      return url.hostname.replace(/^www\./, '');
+  } catch {
+    // A listing may be present in Search without a usable source.
+  }
+  return '';
+}
+
+export function canSuggest(c, query, related, day, now) {
+  return (
+    !!sourceHost(c) &&
+    isActiveCandidate(c, day, now) &&
+    (!related || hasTopicEvidence(query, c))
+  );
+}
+
+function deadlineText(c, lang, day, now) {
+  return deadlineRows(c, lang, day, now)
     .map(([label, value]) => label + ' ' + value)
     .join(' · ');
 }
@@ -85,122 +106,207 @@ const shortNames = {
 };
 const shortName = (c) => shortNames[c.id] ?? c.title;
 
-function comparison(c, axis, lang, fullTopics = false) {
-  const vi = lang === 'vi';
-  const name = shortName(c);
-  const labels = c.openTo.map((x) => audienceLabel(x, lang));
-  const audience = new Intl.ListFormat(vi ? 'vi' : 'en').format(labels);
-  if (axis === 'team') {
-    if (c.teamMax == null)
-      return (
-        name +
-        (vi ? ' chưa xác nhận quy mô đội.' : ' has no confirmed team size.')
-      );
-    if (c.teamMax === 1)
-      return (
-        name + (vi ? ' chỉ nhận bài cá nhân.' : ' is for individuals only.')
-      );
-    if (c.teamMin === 1)
-      return (
-        name +
-        (vi
-          ? ' cho phép thi cá nhân hoặc theo đội tối đa ' +
-            c.teamMax +
-            ' người.'
-          : ' accepts individuals and teams of up to ' + c.teamMax + '.')
-      );
-    return (
-      name +
-      (vi ? ' yêu cầu ' : ' requires ') +
-      teamLabel(c, lang).toLowerCase() +
-      '.'
-    );
-  }
-  if (axis === 'deadline') return name + ' · ' + deadlineText(c, lang) + '.';
-  if (axis === 'topic' && c.categories.length) {
-    const labels = c.categories
-      .slice(0, fullTopics ? c.categories.length : 2)
-      .map((x) => {
-        const label = topicLabel(x, lang);
-        return vi && !/^(AI|ESG)/.test(label) ? label.toLowerCase() : label;
-      });
-    const topic = new Intl.ListFormat(vi ? 'vi' : 'en').format(labels);
-    return name + (vi ? ' có chủ đề ' : ' covers ') + topic + '.';
-  }
-  return name + (vi ? ' dành cho ' : ' is for ') + audience + '.';
+function audience(c, lang) {
+  return new Intl.ListFormat(lang).format(
+    c.openTo.map((x) => audienceLabel(x, lang)),
+  );
 }
 
-// The model selects the order and the comparison axis. Every factual claim is rendered from a source record.
-export function describePlan(selected, axis, lang) {
-  const pair = selected.slice(0, 2);
-  const key = {
-    topic: (c) => c.categories.join(),
-    audience: (c) => [...c.openTo].sort().join(),
-    team: (c) => teamLabel(c, lang),
-    deadline: (c) => deadlineText(c, lang),
+// Prefer a literal matching tag, then a related topic. Only display labels from this record.
+function topicsFor(c, query, lang) {
+  const words = query.toLowerCase().split(/[^\p{L}\d]+/u);
+  const priority = (label) => {
+    const names = [label, topicLabel(label, 'vi')].join(' ').toLowerCase();
+    if (
+      names
+        .split(/[^\p{L}\d]+/u)
+        .some((word) => word.length > 1 && words.includes(word))
+    )
+      return 2;
+    return hasTopicEvidence(query, { type: label, categories: [], title: '' })
+      ? 1
+      : 0;
   };
-  const distinct = (field) =>
-    pair.length === 1 || key[field](pair[0]) !== key[field](pair[1]);
-  const focus =
-    [axis, 'team', 'audience', 'topic', 'deadline'].find(distinct) ?? axis;
+  const labels = [...c.categories]
+    .sort((a, b) => priority(b) - priority(a))
+    .map((x) => topicLabel(x, lang));
+  if (
+    c.type === 'Pitch / Startup' &&
+    /\b(?:khởi nghiệp|khoi nghiep|pitch|startup)\b/i.test(query)
+  )
+    labels.unshift(lang === 'vi' ? 'Khởi nghiệp' : c.type);
+  return labels;
+}
+
+function compareChoices(selected, axis, lang, day, now) {
+  const vi = lang === 'vi';
+  const [first] = selected;
+  const name = shortName(first);
+  if (!isActiveCandidate(first, day, now)) {
+    const reference =
+      registrationState(first, day, now) === 'closed'
+        ? vi
+          ? first.deadlineKind === 'entry'
+            ? 'Chỉ xem để tham khảo.'
+            : 'Hiện không nhận đăng ký. Chỉ xem để tham khảo.'
+          : 'For reference only.'
+        : vi
+          ? 'Hãy kiểm tra thời hạn tại nguồn.'
+          : 'Check the deadline at the source.';
+    return (
+      name + ' · ' + deadlineText(first, lang, day, now) + '. ' + reference
+    );
+  }
+  if (selected.length === 1 && axis === 'deadline')
+    return name + ' · ' + deadlineText(first, lang, day, now) + '.';
+  if (selected.length === 1) {
+    const who = audience(first, lang);
+    const format = teamLabel(first, lang).toLowerCase();
+    if (first.teamMax == null)
+      return vi
+        ? `${name} dành cho ${who}. Hãy kiểm tra quy mô đội tại nguồn.`
+        : `${name} is for ${who}. Check team size at the source.`;
+    return vi
+      ? `${name} dành cho ${who}, thi theo hình thức ${format}.`
+      : `${name} is for ${who}. Entry format: ${format}.`;
+  }
+  const list = new Intl.ListFormat(lang);
+  const solo = selected.filter((c) => c.teamMax != null && c.teamMin === 1);
+  const team = selected.find((c) => c.teamMax != null && c.teamMin > 1);
+  const nearest = selected
+    .filter((c) => registrationDay(c) && registrationOpen(c, day, now))
+    .sort((a, b) => registrationDay(a).localeCompare(registrationDay(b)))[0];
+  const differentAudience = selected.find(
+    (c) => [...c.openTo].sort().join() !== [...first.openTo].sort().join(),
+  );
+  const differentTopic = selected.find((c) =>
+    c.categories.some((x) => !first.categories.includes(x)),
+  );
+  for (const focus of [axis, 'team', 'audience', 'deadline', 'topic']) {
+    if (focus === 'team' && solo.length && team) {
+      const choices = list.format(solo.map(shortName));
+      const shared =
+        !differentAudience && first.openTo.length
+          ? vi
+            ? `Cả ${selected.length} cuộc thi đều dành cho ${audience(first, lang)}. `
+            : `${selected.length === 2 ? 'Both' : 'All three'} listings are for ${audience(first, lang)}. `
+          : '';
+      return (
+        shared +
+        (vi
+          ? `${choices} nhận bài thi cá nhân. ${shortName(team)} yêu cầu ${teamLabel(team, lang).toLowerCase()}.`
+          : `Solo entry is available for ${choices}. ${shortName(team)} requires ${teamLabel(team, lang).toLowerCase()}.`)
+      );
+    }
+    if (focus === 'audience' && differentAudience) {
+      return vi
+        ? `${name} dành cho ${audience(first, lang)}. ${shortName(differentAudience)} dành cho ${audience(differentAudience, lang)}.`
+        : `${name} is for ${audience(first, lang)}. ${shortName(differentAudience)} is for ${audience(differentAudience, lang)}.`;
+    }
+    if (focus === 'deadline' && nearest) {
+      return (
+        shortName(nearest) + ' · ' + deadlineText(nearest, lang, day, now) + '.'
+      );
+    }
+    if (focus === 'topic' && differentTopic) {
+      const unique = differentTopic.categories.find(
+        (x) => !first.categories.includes(x),
+      );
+      const topic = topicLabel(unique, lang);
+      return vi
+        ? `Nếu quan tâm đến ${topic}, hãy xem ${shortName(differentTopic)}. ${name} không liệt kê chủ đề này.`
+        : `For ${topic}, see ${shortName(differentTopic)}. ${name} does not list this topic.`;
+    }
+  }
+  return vi
+    ? 'Hãy đối chiếu đối tượng dự thi và quy mô đội trước khi đăng ký.'
+    : 'Compare eligibility and team size before registering.';
+}
+
+// Only the order and comparison axis come from the model, never prose, links or scores.
+export function describePlan(
+  selected,
+  axis,
+  lang,
+  query,
+  asOf = today(),
+  now = Date.now(),
+) {
   return {
-    summary: pair
-      .map((c) => comparison(c, focus, lang, pair.length === 1))
-      .join(' '),
-    picks: selected.map((c) => ({
-      id: c.id,
-      reason: [
-        ...(focus === 'audience'
-          ? []
-          : [c.openTo.map((x) => audienceLabel(x, lang)).join(', ')]),
-        ...(focus === 'team' ? [] : [teamLabel(c, lang)]),
-        deadlineText(c, lang),
-      ].join(' · '),
-    })),
+    asOf,
+    summary: compareChoices(selected, axis, lang, asOf, now),
+    picks: selected.map((c) => {
+      const labels = topicsFor(c, query, lang);
+      const topic = labels
+        .slice(0, selected.length === 1 ? labels.length : 2)
+        .join(', ');
+      return {
+        id: c.id,
+        reason: [
+          topic || c.type,
+          audience(c, lang),
+          teamLabel(c, lang),
+          deadlineText(c, lang, asOf, now),
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      };
+    }),
     tips: [],
   };
 }
 
-export function mockOverview(_query, items, lang, total = items.length) {
+export function ideaMiss(total, lang) {
+  const count = total > MAX_IDS ? `${MAX_IDS}/${total}` : String(total);
+  if (lang === 'vi')
+    return `Chưa tìm được gợi ý theo ý tưởng trong ${count} kết quả đã xét.`;
+  return `No suggestion for this idea among the ${count} ${total === 1 ? 'result' : 'results'} checked.`;
+}
+
+export function mockOverview(
+  query,
+  items,
+  lang,
+  asOf = today(),
+  now = Date.now(),
+  total = items.length,
+) {
   const vi = lang === 'vi';
-  items = items.filter((c) => c.deadlineSource);
-  if (!items.length)
+  const sourced = items.filter(sourceHost);
+  if (!sourced.length)
     return {
-      summary: vi ? 'Chưa có kết quả phù hợp.' : 'No matching competitions.',
+      asOf,
+      summary: items.length
+        ? vi
+          ? 'Chưa có nguồn để đối chiếu các kết quả này.'
+          : 'No sources available for these results.'
+        : vi
+          ? 'Chưa có kết quả phù hợp.'
+          : 'No matching competitions.',
       picks: [],
       tips: [],
     };
-  const open = items.filter(registrationOpen);
-  const active = items.filter(isActiveCandidate);
-  const selected = (active.length ? active : items).slice(0, 3);
-  const answer = describePlan(selected, 'audience', lang);
-  if (items.length === 1) {
-    answer.summary = comparison(
-      items[0],
-      open.length ? 'audience' : 'deadline',
-      lang,
-    );
-    return answer;
-  }
-  const limited = total > items.length;
+  const active = sourced.filter((c) => isActiveCandidate(c, asOf, now));
+  const selected = (active.length ? active : sourced).slice(0, 3);
+  const answer = describePlan(selected, 'team', lang, query, asOf, now);
+  if (sourced.length === 1) return answer;
+  const open = sourced.filter((c) => registrationOpen(c, asOf, now));
   const nearest = open
-    .filter(canCountDown)
+    .filter((c) => selected.includes(c) && registrationDay(c))
     .sort((a, b) => registrationDay(a).localeCompare(registrationDay(b)))[0];
-  answer.summary = vi
-    ? 'Trong ' +
-      items.length +
-      (limited ? ' kết quả có nguồn được chọn' : ' kết quả có nguồn') +
-      ', có ' +
-      open.length +
-      ' cuộc thi đã xác nhận đang mở đăng ký hoặc dự thi.'
-    : open.length +
-      ' of the ' +
-      items.length +
-      (limited
-        ? ' selected matches with deadline sources'
-        : ' matches with deadline sources') +
-      (open.length === 1 ? ' is' : ' are') +
-      ' confirmed open for registration or entry.';
-  if (nearest) answer.summary += ' ' + comparison(nearest, 'deadline', lang);
+  if (!nearest && sourced.length <= 3) return answer;
+  const limited = total > sourced.length;
+  const n = sourced.length;
+  const count = vi
+    ? `Trong ${n} kết quả có nguồn${limited ? ' được chọn' : ''}, có ${open.length} cuộc thi đã xác nhận đang mở đăng ký hoặc dự thi.`
+    : `${open.length} of the ${n} ${limited ? 'selected ' : ''}matches with deadline sources ${open.length === 1 ? 'is' : 'are'} confirmed open for registration or entry.`;
+  answer.summary = nearest
+    ? count +
+      ' ' +
+      shortName(nearest) +
+      ' · ' +
+      deadlineText(nearest, lang, asOf, now) +
+      '.'
+    : count + ' ' + answer.summary;
   return answer;
 }

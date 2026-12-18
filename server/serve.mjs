@@ -24,8 +24,8 @@ const types = {
 
 export const server = http.createServer((req, res) => {
   // any failure (client abort mid-body, read error, bug) answers 500 instead of crashing the process
-  handle(req, res).catch((err) => {
-    console.error('request failed:', err?.message ?? err);
+  handle(req, res).catch(() => {
+    console.error('request failed');
     if (!res.headersSent) res.writeHead(500).end('Server error');
     else res.end();
   });

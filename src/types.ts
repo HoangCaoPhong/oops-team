@@ -42,10 +42,13 @@ export interface Competition {
 }
 
 export interface AiOverview {
+  axis?: string;
+  asOf?: string;
+  serverStartedAt?: number;
   summary: string;
   picks: { id: string; reason: string }[];
   tips: string[];
   source: 'ai' | 'mock';
-  provider?: 'ollama' | 'anthropic';
+  provider?: 'ollama' | 'anthropic' | 'openai';
   note?: string;
 }

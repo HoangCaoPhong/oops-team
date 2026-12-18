@@ -36,6 +36,7 @@ export default function Home() {
   const [params, setParams] = useSearchParams();
   const q = (params.get('q') ?? '').trim().slice(0, 200);
   const filters = useMemo(() => readFilters(params), [params]);
+  const retryOverview = useRef<(() => void) | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const { key } = useLocation();
   const [draft, setDraft] = useState<{ key: string; text: string } | null>(
@@ -101,9 +102,11 @@ export default function Home() {
 
   function applySearch(next: Filters, value = text) {
     const updated = searchParams(value, next);
-    const current = searchParams(q, filters, requested);
+    const current = searchParams(q, filters, page);
     setDraft(null);
-    if (updated.toString() !== current.toString()) setParams(updated);
+    if (updated.toString() === current.toString()) return false;
+    setParams(updated);
+    return true;
   }
   const controls = (
     <FiltersSidebar list={filterList} f={filters} onChange={applySearch} />
@@ -126,7 +129,7 @@ export default function Home() {
 
   function runSearch(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    applySearch(filters);
+    if (!applySearch(filters)) retryOverview.current?.();
   }
 
   return (
@@ -135,6 +138,16 @@ export default function Home() {
       <form
         role="search"
         onSubmit={runSearch}
+        onKeyDown={(e) => {
+          // Suppress only auto-repeat. Leave IME confirmation to the browser.
+          if (
+            e.key === 'Enter' &&
+            e.repeat &&
+            !e.nativeEvent.isComposing &&
+            e.nativeEvent.keyCode !== 229
+          )
+            e.preventDefault();
+        }}
         className="mb-6 flex items-center gap-2 sm:gap-3"
       >
         <button
@@ -253,12 +266,13 @@ export default function Home() {
           className="min-w-0"
         >
           {!q && <Suggestion />}
-          {q && !!results.length && (
-            <AiOverviewPanel query={q} results={results} />
-          )}
-          {!!ideas.length && (
-            <AiOverviewPanel query={q} results={ideas} related />
-          )}
+          <AiOverviewPanel
+            query={q}
+            submitted={searchParams(q, filters).toString()}
+            results={!q ? [] : ideas.length ? ideas : results}
+            related={!!ideas.length}
+            retryRef={retryOverview}
+          />
           <div className="my-5">
             <p role="status" className="text-sm font-medium text-white/85">
               {results.length

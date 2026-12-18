@@ -1,21 +1,33 @@
 import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { createServer } from 'vite';
 import {
-  generateOverview,
+  generateOverview as rulesOnly,
   handleOverviewRequest,
 } from '../server/overview.mjs';
 import { daysLeft, today, mockOverview } from '../server/mockOverview.mjs';
 
+import { fakeStore, instance } from './summary-fixture.mjs';
 process.env.AI_PROVIDER = 'rules';
+let app;
+async function generateOverview(body) {
+  if (!app) return rulesOnly(body);
+  const r = await app.post(body);
+  return { status: r.status, json: await r.json() };
+}
 const vite = await createServer({
   configFile: false,
-  server: { middlewareMode: true, hmr: false, watch: null },
+  optimizeDeps: { noDiscovery: true },
+  server: { middlewareMode: true, ws: false, hmr: false, watch: null },
   appType: 'custom',
   logLevel: 'error',
 });
 after(() => vite.close());
 const { competitions, byId } = await vite.ssrLoadModule('/src/data/index.ts');
+const { readAnswer, watchAnswer } = await vite.ssrLoadModule(
+  '/src/features/search/overviewAnswer.ts',
+);
 const { searchCompetitions } = await vite.ssrLoadModule('/src/lib/search.ts');
 const { applyFilters, readFilters, searchParams } = await vite.ssrLoadModule(
   '/src/lib/filters.ts',
@@ -187,6 +199,242 @@ test('web endpoint enforces POST and UTF-8 byte limits', async () => {
     200,
   );
 });
+
+function mockIdea(t, index) {
+  app = instance(fakeStore());
+  t.after(() => {
+    app = undefined;
+  });
+  process.env.AI_PROVIDER = 'ollama';
+  t.after(() => (process.env.AI_PROVIDER = 'rules'));
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({
+      done: true,
+      message: { content: JSON.stringify({ index }) },
+    }),
+  );
+}
+
+test('a closed HACK is reference-only, never a related AI suggestion for Hanoi students', async (t) => {
+  Date.now.mock.mockImplementation(() =>
+    Date.parse('2026-12-18T21:38:00+07:00'),
+  );
+  mockIdea(t, 1);
+  const query = 'Sinh viên muốn làm ứng dụng AI ở Hà Nội';
+  assert.deepEqual(searchCompetitions(competitions, query), []);
+  const ideas = searchCompetitions(competitions, query, 'related');
+  const ids = ideas.map((c) => c.id);
+  assert.deepEqual(ids, ['hack-at-hustly']);
+  const input = { query, ids, total: ids.length, lang: 'vi', related: true };
+  const { json } = await generateOverview(input);
+  assert.equal(json.note, 'no-match');
+  assert.deepEqual(readAnswer(json, input, 0).picks, []);
+  const reference = await generateOverview({ ...input, related: false });
+  assert.equal(reference.json.source, 'mock');
+  assert.match(reference.json.summary, /không nhận đăng ký/i);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('P2-05: a delayed Earth Prize reply loses confirmed-open status on receipt, even with clock skew', async (t) => {
+  const input = {
+    query: 'Học sinh muốn làm điện mặt trời',
+    ids: ['earth-prize-2027'],
+    total: 1,
+    related: true,
+    lang: 'vi',
+  };
+  const setHanoi = (time) =>
+    Date.now.mock.mockImplementation(() => Date.parse(time + '+07:00'));
+  mockIdea(t, 1);
+  setHanoi('2027-01-09T23:59:59');
+  const { json } = await generateOverview(input);
+  assert.equal(json.picks[0].id, input.ids[0]);
+  setHanoi('2027-01-10T00:00:01');
+  assert.equal((await generateOverview(input)).json.note, 'no-match');
+  assert.equal(readAnswer(json, input, 50).source, 'ai'); // Fast client clock.
+  for (const clock of ['2027-01-10T00:00:01', '2027-01-09T23:58:01']) {
+    setHanoi(clock);
+    const late = readAnswer(json, input, 2000);
+    assert.deepEqual(late.picks, []);
+    assert.equal(late.note, 'no-match');
+  }
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('P2-05: cache hits get fresh timing and an unselected expiry keeps Animayo', async (t) => {
+  const input = {
+    query: 'Tôi muốn thiết kế áp phích',
+    ids: ['dao-canh-trai-dat-2026', 'animayo-2027-poster'],
+    total: 2,
+    related: true,
+    lang: 'vi',
+  };
+  mockIdea(t, 2);
+  const cutoff = Date.parse('2026-12-31T22:59:00+07:00');
+  Date.now.mock.mockImplementation(() => cutoff - 60_000);
+  await generateOverview(input);
+  Date.now.mock.mockImplementation(() => cutoff - 1000);
+  const { json } = await generateOverview(input);
+  assert.equal(fetch.mock.callCount(), 1);
+  Date.now.mock.mockImplementation(() => Date.parse('2027-01-02'));
+  const view = readAnswer(json, input, 2000);
+  assert.equal(view.asOf, '2026-12-31');
+  assert.equal(view.serverStartedAt, cutoff - 1000);
+  assert.equal(view.axis, 'topic');
+  assert.equal(view.picks[0].id, input.ids[1]);
+  assert.equal(view.source, 'ai');
+});
+
+const marketing = {
+  query: 'Marketing',
+  ids: ['diamond-challenge-2026-2027', 'blue-ocean-2027'],
+  lang: 'vi',
+  total: 2,
+  related: false,
+};
+
+test('P2-05: on delivery only drop the expired pick in both rules and AI comparisons', async () => {
+  const cutoff = Date.parse('2027-01-15T05:00:00+07:00');
+  Date.now.mock.mockImplementation(() => cutoff - 1000);
+  const { json } = await generateOverview(marketing);
+  Date.now.mock.mockImplementation(() => cutoff + 60_000);
+  const ai = { ...json, source: 'ai', provider: 'ollama', axis: 'team' };
+  for (const answer of [json, ai]) {
+    assert.deepEqual(readAnswer(answer, marketing, 999).picks, json.picks);
+    const late = readAnswer(answer, marketing, 1000);
+    assert.deepEqual(
+      late.picks.map((p) => p.id),
+      [marketing.ids[1]],
+    );
+    assert.doesNotMatch(late.summary, /Diamond/);
+  }
+});
+
+test('a date-only idea leaves confirmed-open suggestions on Hanoi rollover, resume or reopen without fetching', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const window = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
+  const document = new EventTarget();
+  Object.assign(globalThis, { window, document });
+  t.after(() => {
+    delete globalThis.window;
+    delete globalThis.document;
+  });
+  const fetch = t.mock.method(globalThis, 'fetch', () => {
+    throw Error('Unexpected request');
+  });
+  let elapsed = 0;
+  t.mock.method(performance, 'now', () => 5000 + elapsed);
+  const input = {
+    query: 'Tôi muốn làm điện mặt trời',
+    ids: ['earth-prize-2027'],
+    total: 1,
+    related: true,
+    lang: 'vi',
+  };
+  const answer = {
+    source: 'ai',
+    axis: 'topic',
+    provider: 'ollama',
+    picks: [{ id: input.ids[0] }],
+    asOf: '2027-01-09',
+    serverStartedAt: Date.parse('2027-01-09T23:59:59+07:00'),
+  };
+  const midnight = () => t.mock.timers.tick(1000);
+  const visible = () => document.dispatchEvent(new Event('visibilitychange'));
+  for (const wake of [
+    midnight,
+    visible,
+    () => window.dispatchEvent(new Event('pageshow')),
+    () => window.dispatchEvent(new Event('focus')),
+    null,
+  ]) {
+    const controller = new AbortController();
+    const views = [];
+    elapsed = 0;
+    const reopen = watchAnswer(answer, input, 5000, controller.signal, (v) =>
+      views.push(v),
+    );
+    assert.equal(views.at(-1).source, 'ai');
+    elapsed = 1000;
+    (wake ?? reopen)();
+    assert.equal(views.at(-1).note, 'no-match');
+    assert.deepEqual(views.at(-1).picks, []);
+    visible();
+    reopen();
+    assert.equal(views.length, 2);
+    controller.abort();
+    assert.equal(getEventListeners(document, 'visibilitychange').length, 0);
+    assert.equal(getEventListeners(window, 'pageshow').length, 0);
+    assert.equal(getEventListeners(window, 'focus').length, 0);
+  }
+  // A query change aborts the old effect, including any queued callback or late reply.
+  const old = new AbortController();
+  const next = new AbortController();
+  const update = t.mock.fn();
+  elapsed = 0;
+  const stale = watchAnswer(answer, input, 5000, old.signal, update);
+  old.abort();
+  const second = {
+    ...answer,
+    axis: 'team',
+    picks: [{ id: marketing.ids[1] }],
+  };
+  watchAnswer(second, marketing, 5000, next.signal, update);
+  elapsed = 2000;
+  stale();
+  visible();
+  midnight();
+  watchAnswer(answer, input, 5000, old.signal, update);
+  const views = update.mock.calls.map((call) => call.arguments[0]);
+  assert.deepEqual(
+    views.map((v) => v.picks[0].id),
+    [input.ids[0], marketing.ids[1], marketing.ids[1]],
+  );
+  assert.equal(views.at(-1).asOf, '2027-01-10');
+  next.abort();
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('a timestamp without asOf still uses the server clock for the original selection', () => {
+  Date.now.mock.mockImplementation(() => Date.parse('2027-01-15'));
+  const answer = {
+    source: 'ai',
+    axis: 'team',
+    provider: 'ollama',
+    picks: marketing.ids.map((id) => ({ id })),
+    serverStartedAt: Date.parse('2027-01-15T04:59:59+07:00'),
+  };
+  assert.equal(readAnswer(answer, marketing, 0).picks.length, 2);
+  assert.deepEqual(
+    readAnswer(answer, marketing, 1000).picks.map((p) => p.id),
+    [marketing.ids[1]],
+  );
+});
+
+test('P3: an empty rules reply cannot hide sourced results or invent idea picks', () => {
+  const empty = {
+    source: 'mock',
+    note: 'rules',
+    asOf: '2027-01-16',
+    picks: [],
+  };
+  const view = readAnswer(empty, marketing, 0);
+  assert.deepEqual(
+    view.picks.map((p) => p.id),
+    [marketing.ids[1]],
+  );
+  assert.match(view.summary, /Blue Ocean/);
+  assert.match(
+    readAnswer(empty, { ...marketing, ids: ['ht-test-1'], total: 1 }, 0)
+      .summary,
+    /Chưa có nguồn/,
+  );
+  assert.deepEqual(
+    readAnswer(empty, { ...marketing, related: true }, 0).picks,
+    [],
+  );
+});
+
 test('O-Rank pending and future results never score', () => {
   assert.equal(achievementPoints({ ...result, verified: false }), 0);
   assert.equal(

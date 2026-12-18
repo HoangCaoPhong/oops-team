@@ -153,7 +153,7 @@ export function overviewSelection(results: Competition[]) {
   // Reserve slots for the candidates the server prefers, preserving search order
   // within each group. Keep the full sourced count for request validation.
   if (sourced.length > MAX_IDS) {
-    const active = new Set(sourced.filter(isActiveCandidate));
+    const active = new Set(sourced.filter((c) => isActiveCandidate(c)));
     sourced.sort((a, b) => Number(active.has(b)) - Number(active.has(a)));
   }
   return {

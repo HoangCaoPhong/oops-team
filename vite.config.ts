@@ -26,10 +26,7 @@ function installOverview(
 }
 
 export default defineConfig(({ mode }) => {
-  // make .env.local values (e.g. ANTHROPIC_API_KEY) visible to the dev API, never to the browser
-  const env = loadEnv(mode, process.cwd(), '');
-  for (const k of ['AI_PROVIDER', 'ANTHROPIC_API_KEY', 'AI_MODEL'])
-    if (env[k] && !process.env[k]) process.env[k] = env[k];
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
     plugins: [react(), tailwindcss(), aiOverviewDevApi()],
     build: {

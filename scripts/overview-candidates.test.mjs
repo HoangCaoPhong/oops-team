@@ -11,7 +11,7 @@ import {
   registrationOpen,
   hasActiveDeadline,
 } from '../server/deadlines.mjs';
-import { generateOverview } from '../server/overview.mjs';
+import { fakeStore, instance } from './summary-fixture.mjs';
 
 const all = data.competitions;
 const byId = (id) => all.find((c) => c.id === id);
@@ -121,6 +121,7 @@ test('VI/EN exact and related selections retain open registrations without sendi
     else process.env.AI_PROVIDER = original;
   });
   process.env.AI_PROVIDER = 'ollama';
+  const app = instance(fakeStore());
   let choices;
   fetch.mock.mockImplementation(async (_url, opts) => {
     choices = JSON.parse(JSON.parse(opts.body).messages[1].content).choices;
@@ -128,19 +129,21 @@ test('VI/EN exact and related selections retain open registrations without sendi
     const plan =
       'registration' in choices[0]
         ? { axis: 'deadline', order: [index] }
-        : { index: 0 };
+        : { index };
     return Response.json({
       done: true,
       message: { content: JSON.stringify(plan) },
     });
   });
-  for (const [lang, query, related, count, total] of [
+  for (const [lang, query, related, count, total, noEvidence] of [
     ['vi', 'cuộc thi', false, 12, 10],
     ['en', 'competitions', false, 12, 10],
     ['vi', 'quốc tế', false, 9, 9],
     ['en', 'international', false, 9, 9],
-    ['vi', 'tôi muốn làm một ý tưởng lạ', true, 12, 10],
-    ['en', 'I want to save our oceans', true, 12, 10],
+    ['vi', 'tôi muốn làm một ý tưởng lạ', true, 12, 10, true],
+    ['vi', 'Tôi muốn làm một chuyện bán hàng', true, 12, 10],
+    ['en', 'I want to save our oceans', true, 12, 10, true],
+    ['en', 'I want to raise funding', true, 12, 10],
   ]) {
     const results = searchCompetitions(
       all,
@@ -156,13 +159,35 @@ test('VI/EN exact and related selections retain open registrations without sendi
     assert.ok(selection.ids.every((id) => byId(id).deadlineSource));
     assert.ok(selection.ids.includes(blue.id), query);
     choices = undefined;
-    const { status, json } = await generateOverview({
-      query,
+    const response = await app.post(
+      { query, lang, related, ...selection },
       lang,
-      related,
-      ...selection,
-    });
-    assert.equal(status, 200);
+    );
+    const json = await response.json();
+    assert.equal(response.status, 200);
+    if (noEvidence) {
+      assert.equal(json.note, 'no-match');
+      assert.equal(choices, undefined);
+      continue;
+    }
+    if (related) {
+      assert.deepEqual(
+        choices.map((c) => c.title),
+        results
+          .filter((c) =>
+            [
+              'earth-prize-2027',
+              'diamond-challenge-2026-2027',
+              'blue-ocean-2027',
+            ].includes(c.id),
+          )
+          .map((c) => c.title),
+      );
+      assert.equal(json.source, 'ai');
+      assert.equal(json.picks[0].id, blue.id);
+      assert.ok(choices.every((c) => !('deadline' in c)));
+      continue;
+    }
     assert.deepEqual(
       choices.map((c) => c.title),
       results
@@ -178,10 +203,6 @@ test('VI/EN exact and related selections retain open registrations without sendi
         )
         .map((c) => c.title),
     );
-    if (related) {
-      assert.equal(json.note, 'no-match');
-      continue;
-    }
     const listing = choices.find((c) => c.title === blue.title);
     assert.equal(listing.registration, 'open');
     assert.equal(listing.registrationRule, 'before-submission');

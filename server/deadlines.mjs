@@ -2,7 +2,7 @@
 const hanoi = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Ho_Chi_Minh',
 });
-export const today = () => hanoi.format(Date.now());
+export const today = (now = Date.now()) => hanoi.format(now);
 const dated = (c) =>
   c.deadlineSource &&
   c.deadline &&
@@ -35,7 +35,7 @@ function participantWindow(c) {
   return Number.isFinite(first) && Number.isFinite(last) ? [first, last] : [];
 }
 
-export function registrationState(c, day = today()) {
+export function registrationState(c, day = today(), now = Date.now()) {
   if (c.registrationRule === 'closed') return 'closed';
   if (c.registrationRule === 'before-submission') {
     const [first, last] = participantWindow(c);
@@ -44,8 +44,7 @@ export function registrationState(c, day = today()) {
     if (day > hanoi.format(last)) return 'closed';
     if (c.status !== 'Open' || day < c.startDate || day > c.endDate)
       return 'unknown';
-    if (day !== today()) return day < hanoi.format(first) ? 'open' : 'check';
-    const now = Date.now();
+    if (day !== today(now)) return day < hanoi.format(first) ? 'open' : 'check';
     if (now < first) return 'open';
     return now < last ? 'check' : 'closed';
   }
@@ -53,12 +52,13 @@ export function registrationState(c, day = today()) {
   if (!last) return 'unknown';
   // A date without a time zone never proves the form has closed.
   if (day >= last && !c.deadlineTime) return 'check';
-  if (day > last || (day === last && Date.now() >= cutoff(c))) return 'closed';
+  if (day > last || (day === last && now >= cutoff(c))) return 'closed';
   if (c.status !== 'Open' || (c.endDate < day && !c.deadlineTime))
     return 'unknown';
   return 'open';
 }
-export const registrationOpen = (c) => registrationState(c) === 'open';
+export const registrationOpen = (c, day, now) =>
+  registrationState(c, day, now) === 'open';
 
 export const canCountDown = (c) =>
   registrationDay(c) !== null && registrationOpen(c);
@@ -72,23 +72,22 @@ export function statusAt(c, day = today()) {
 }
 
 // A verified submission can be relevant to a topic without implying registration.
-export function hasActiveDeadline(c) {
+export function hasActiveDeadline(c, day, now = Date.now()) {
   return (
-    canCountDown(c) ||
+    (registrationDay(c) !== null && registrationOpen(c, day, now)) ||
     (c.status === 'Open' &&
       c.deadlineKind === 'submission' &&
       !!c.deadlineSource &&
-      Date.now() < instant(c.submission))
+      now < instant(c.submission))
   );
 }
 
 // Registration can be open even when there is no separate date to count down to.
-export const isActiveCandidate = (c) =>
-  registrationOpen(c) || hasActiveDeadline(c);
+export const isActiveCandidate = (c, day, now) =>
+  registrationOpen(c, day, now) || hasActiveDeadline(c, day, now);
 
-export function nextCutoff(items) {
-  const now = Date.now();
-  const midnight = Date.parse(today() + 'T00:00:00+07:00') + 86400000;
+export function nextCutoff(items, now = Date.now()) {
+  const midnight = Date.parse(today(now) + 'T00:00:00+07:00') + 86400000;
   return Math.min(
     midnight,
     ...items
@@ -126,7 +125,7 @@ function display(iso, vi, before = false) {
   return date + ' · ' + clock + ' (' + vn + ' VN)';
 }
 
-export function deadlineRows(c, lang) {
+export function deadlineRows(c, lang, day, now) {
   const vi = lang === 'vi';
   const rows = [];
   if (!c.deadlineSource || c.deadlineKind === 'unverified')
@@ -134,7 +133,7 @@ export function deadlineRows(c, lang) {
       [vi ? 'Thời hạn' : 'Deadline', vi ? 'Chưa xác minh' : 'Unverified'],
     ];
   const entry = c.deadlineKind === 'entry';
-  const state = registrationState(c);
+  const state = registrationState(c, day, now);
   if (state === 'closed') {
     rows.push([
       vi ? 'Trạng thái' : 'Status',
