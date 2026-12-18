@@ -59,7 +59,10 @@ async function search(page, mobile) {
   if (mobile) await button(page, 'Xem 1 kết quả').click();
   await page.locator(overview).waitFor();
   assert.equal(await page.locator('[id^="comp-"]').count(), 1);
-  assert.match(await page.locator(overview).innerText(), /không nhận đăng ký/i);
+  const mit = page.locator(overview);
+  await mit.locator('a[href^="/c/mit-50k-vietnam?"]').waitFor();
+  assert.match(await mit.innerText(), /Đã đóng đăng ký/);
+  assert.match(await mit.innerText(), /Hạn đăng ký\s+22\/11\/2026/);
   const url = page.url();
   await page
     .locator(overview + ' ol a')

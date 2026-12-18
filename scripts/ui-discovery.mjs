@@ -3,6 +3,67 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 
+async function checkDeadlines(page, lang) {
+  const vi = lang === 'vi';
+  for (const [id, expected, forbidden] of [
+    [
+      'hack-at-hustly',
+      vi
+        ? /Hạn đăng ký.*13\/12\/2026.*Hạn nộp bài.*trước 21:00/
+        : /Registration deadline.*13\/12\/2026.*Submission deadline.*before 21:00/,
+      /23:59/,
+    ],
+    [
+      'hir-writing-2026',
+      vi
+        ? /Đã đóng đăng ký.*Hạn nộp bài.*02\/01\/2027/
+        : /Registration closed.*Submission deadline.*02\/01\/2027/,
+      /Hạn đăng ký|Registration deadline/,
+    ],
+    [
+      'animayo-2027-poster',
+      vi
+        ? /Hạn dự thi.*23:59.*01\/01\/2027/
+        : /Entry deadline.*23:59.*01\/01\/2027/,
+      /Hạn đăng ký|Registration deadline/,
+    ],
+    [
+      'if-design-student-award-2027',
+      /03\/02\/2027.*23:59 UTC\+01:00.*04\/02\/2027/,
+      /01\/02\/2027/,
+    ],
+    [
+      'blue-ocean-2027',
+      vi
+        ? /Trước hạn nộp bài.*21\/02\/2027.*23:59 giờ địa phương/
+        : /Before the submission deadline.*21\/02\/2027.*23:59 participant’s local time/,
+      /Hạn đăng ký|Registration deadline|20\/02\/2027|UTC/,
+    ],
+    [
+      'acsl-2026-2027',
+      vi
+        ? /31\/12\/2026.*Cố vấn đăng ký đội/
+        : /31\/12\/2026.*Team advisors register teams/,
+      /23:59|UTC/,
+    ],
+    [
+      'factorz-tai-xinh-bo-mach',
+      vi ? /Chưa xác minh/ : /Unverified/,
+      /Hạn đăng ký|Registration deadline|08\/11\/2026/,
+    ],
+  ]) {
+    await page.goto('/c/' + id);
+    const dialog = page.getByRole('dialog');
+    const hero = dialog.locator('.cd-hero');
+    await hero.waitFor();
+    const visible = (await hero.innerText()).replace(/\s+/g, ' ');
+    assert.match(visible, expected, id);
+    assert.doesNotMatch(visible, forbidden, id);
+    assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth), id);
+  }
+  await page.goto('/');
+}
+
 process.env.AI_PROVIDER = 'rules';
 const browser = await chromium.launch();
 let web;
@@ -392,12 +453,14 @@ try {
       .getByText('Không tìm thấy địa điểm phù hợp.')
       .waitFor();
     await fit('Map');
+    if (width === 320 || width === 1216) await checkDeadlines(page, 'vi');
     await page.goto('/');
     await menu();
     await button('Switch to English').click();
     await page
       .getByPlaceholder('Search by competition, topic or eligibility')
       .waitFor();
+    if (width === 320 || width === 1216) await checkDeadlines(page, 'en');
     await menu();
     await page.locator('header a[href="/projects"]').click();
     const projects = page.locator('main article');

@@ -1,4 +1,5 @@
 import type { Competition } from '../types';
+import { hasActiveDeadline } from '../../server/deadlines.mjs';
 import { registrationOpen, topicLabel } from '../../server/mockOverview.mjs';
 
 export function normalize(s: string): string {
@@ -136,7 +137,7 @@ export function searchCompetitions(
         else if (mode === 'exact' || concepts.some(([, key]) => key === t))
           return null;
       }
-      return { c, score: score + (registrationOpen(c) ? 0.25 : 0) };
+      return { c, score: score + (hasActiveDeadline(c) ? 0.25 : 0) };
     })
     .filter((row) => row !== null);
   return scored.sort((a, b) => b.score - a.score).map((row) => row.c);

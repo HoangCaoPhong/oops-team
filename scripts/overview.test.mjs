@@ -169,3 +169,94 @@ test('a confident but unrelated model guess is not a usable recommendation', asy
     'animayo-2027-poster',
   );
 });
+
+test('AI cache and delayed answers cannot keep registration open past an exact cutoff', async () => {
+  const input = request('iF', {
+    ids: ['if-design-student-award-2027'],
+    lang: 'en',
+  });
+  const before = () =>
+    Date.now.mock.mockImplementation(() => Date.parse('2027-02-03T22:58:59Z'));
+  const after = () =>
+    Date.now.mock.mockImplementation(() => Date.parse('2027-02-03T22:59Z'));
+  const plan = () => reply({ axis: 'deadline', order: [1] });
+  fetch.mock.mockImplementation(async () => plan());
+  before();
+  const live = await generateOverview(input, 'deadline');
+  assert.match(
+    live.json.summary,
+    /Registration deadline 03\/02\/2027 · 23:59 UTC\+01:00/,
+  );
+  assert.doesNotMatch(live.json.summary, /closed/);
+  after();
+  const closed = await generateOverview(input, 'deadline');
+  assert.match(closed.json.summary, /Registration closed/);
+  assert.equal(fetch.mock.callCount(), 2);
+  before();
+  fetch.mock.mockImplementation(async () => {
+    after();
+    return plan();
+  });
+  const delayed = await generateOverview(
+    { ...input, query: 'late iF' },
+    'deadline',
+  );
+  assert.equal(delayed.json.source, 'mock');
+  assert.match(delayed.json.summary, /Registration closed/);
+});
+
+test('provider receives no unverified listings and no registration date for submission-only records', async () => {
+  fetch.mock.mockImplementation(async () =>
+    reply({ axis: 'deadline', order: [1] }),
+  );
+  const response = await generateOverview(
+    request('pitch', {
+      ids: [
+        'ht-test-1',
+        'factorz-tai-xinh-bo-mach',
+        'diamond-challenge-2026-2027',
+      ],
+    }),
+    'deadline',
+  );
+  const sent = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+  const { choices } = JSON.parse(sent.messages[1].content);
+  assert.equal(choices.length, 1);
+  assert.equal(choices[0].registration, 'unknown');
+  assert.ok(!('deadline' in choices[0]));
+  assert.match(response.json.summary, /Hạn nộp bài 14\/01\/2027/);
+  assert.doesNotMatch(response.json.summary, /Hạn đăng ký|Đã đóng/);
+});
+
+test('Blue Ocean is open without a dated registration field, including alongside ACSL', async () => {
+  fetch.mock.mockImplementation(async () =>
+    reply({ axis: 'deadline', order: [1, 2] }),
+  );
+  const response = await generateOverview(
+    request('blue ocean', {
+      ids: ['blue-ocean-2027', 'acsl-2026-2027'],
+      lang: 'en',
+    }),
+    'rule-only',
+  );
+  const sent = JSON.parse(fetch.mock.calls[0].arguments[1].body);
+  const { choices } = JSON.parse(sent.messages[1].content);
+  assert.equal(choices.length, 2);
+  const [blue, acsl] = choices;
+  assert.equal(blue.registration, 'open');
+  assert.equal(blue.registrationRule, 'before-submission');
+  assert.ok(!('deadline' in blue));
+  assert.ok(!('deadlineKind' in blue));
+  assert.equal(acsl.registrationRule, 'team-advisor');
+  assert.equal(acsl.deadline, '2026-12-31');
+  assert.equal(response.json.source, 'ai');
+  assert.match(
+    response.json.picks[0].reason,
+    /Before the submission deadline.*21\/02\/2027.*23:59 participant’s local time/,
+  );
+  assert.doesNotMatch(
+    response.json.picks[0].reason,
+    /Registration deadline|Registration closed|20\/02/,
+  );
+  assert.match(response.json.picks[1].reason, /Team advisors register teams/);
+});

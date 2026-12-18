@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { AiOverview, Competition } from '../../types';
 import { byId } from '../../data';
+import { nextCutoff } from '../../../server/deadlines.mjs';
 import { MAX_IDS, mockOverview } from '../../../server/mockOverview.mjs';
 import { useT } from '../../lib/i18n';
 
@@ -49,16 +50,17 @@ export default function AiOverviewPanel({
 }) {
   const { lang } = useT();
   const [attempt, retry] = useState(0);
-  const request = useMemo(
-    () => ({
+  const request = useMemo(() => {
+    const sourced = results.filter((c) => c.deadlineSource);
+    return {
       query,
       related,
-      ids: results.slice(0, MAX_IDS).map((c) => c.id),
+      ids: sourced.slice(0, MAX_IDS).map((c) => c.id),
       lang,
-      total: results.length,
-    }),
-    [query, results, lang, related],
-  );
+      total: sourced.length,
+    };
+  }, [query, results, lang, related]);
+  if (!request.ids.length) return null;
   return (
     <Overview
       key={JSON.stringify(request) + attempt}
@@ -84,7 +86,7 @@ function localSummary(
 }
 
 function Overview({
-  input,
+  input: initial,
   onRetry,
 }: {
   input: SearchInput;
@@ -93,8 +95,13 @@ function Overview({
   const { t, lang } = useT();
   const { search } = useLocation();
   const vi = lang === 'vi';
+  // The parent keys this component by the complete request. A clock refresh with
+  // the same IDs must not repeat the POST or display an expired provider answer.
+  const [input] = useState(initial);
   const { total, related } = input;
-  const [data, setData] = useState<AiOverview | null>(() =>
+  const expires = nextCutoff(input.ids.map((id) => byId.get(id)!));
+  const [validUntil] = useState(expires);
+  const [answer, setData] = useState<AiOverview | null>(() =>
     import.meta.env.VITE_ROUTER === 'memory'
       ? localSummary(input, 'rules')
       : null,
@@ -138,6 +145,7 @@ function Overview({
     };
   }, [input, related]);
 
+  const data = expires === validUntil ? answer : localSummary(input, 'rules');
   const ai = data?.source === 'ai';
   const title = !data
     ? t('aiThinking')
@@ -227,13 +235,15 @@ function Overview({
                       </p>
                     </div>
                     <a
-                      href={c.sourceUrl}
+                      href={c.deadlineSource}
                       target="_blank"
                       rel="noreferrer"
                       className="flex items-center gap-1 py-1 text-xs text-sky-300 hover:underline"
                       aria-label={(vi ? 'Nguồn ' : 'Source ') + c.title}
                     >
-                      <span className="hidden sm:inline">Hustly</span>
+                      <span className="hidden sm:inline">
+                        {vi ? 'Nguồn' : 'Source'}
+                      </span>
                       <ArrowUpRight size={17} />
                     </a>
                   </li>

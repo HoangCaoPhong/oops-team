@@ -1,4 +1,10 @@
 // The server owns the candidate records. A model returns a comparison plan, never links or raw HTML.
+import {
+  hasActiveDeadline,
+  registrationState,
+  registrationOpen,
+  nextCutoff,
+} from './deadlines.mjs';
 import { hasTopicEvidence } from './related.mjs';
 import Anthropic from '@anthropic-ai/sdk';
 import data from '../src/data/competitions.json' with { type: 'json' };
@@ -8,7 +14,6 @@ import {
   looksVietnamese,
   MAX_IDS,
   mockOverview,
-  registrationOpen,
   topicLabel,
   today,
 } from './mockOverview.mjs';
@@ -51,12 +56,19 @@ async function callModel(provider, query, items, related) {
         ...listing,
         topics: c.categories.map((t) => topicLabel(t, 'vi')),
       };
+    const registration = registrationState(c);
     return {
       ...listing,
       topics: c.categories,
       audience: c.openTo,
       team: [c.teamMin, c.teamMax],
-      registration: registrationOpen(c) ? c.deadline : 'closed',
+      registration,
+      registrationRule: c.registrationRule,
+      ...(registration === 'open' &&
+        c.deadline && {
+          deadlineKind: c.deadlineKind,
+          deadline: c.deadline + (c.deadlineTime ? 'T' + c.deadlineTime : ''),
+        }),
     };
   });
   const indices = choices.map((c) => c.index);
@@ -123,8 +135,10 @@ async function callModel(provider, query, items, related) {
 }
 
 async function compare(provider, query, items, lang, related) {
-  const open = items.filter(registrationOpen);
-  const candidates = open.length ? open : items;
+  const active = items.filter(
+    (c) => registrationOpen(c) || hasActiveDeadline(c),
+  );
+  const candidates = active.length ? active : items;
   const output = await callModel(provider, query, candidates, related);
   const plan = related ? { axis: 'topic', order: [output?.index] } : output;
   const suggestion =
@@ -186,7 +200,7 @@ export async function generateOverview(body, ip = 'local') {
   const lang = body.lang ?? (looksVietnamese(query) ? 'vi' : 'en');
   if (lang !== 'vi' && lang !== 'en')
     return { status: 400, json: { error: 'Invalid language' } };
-  const items = ids.map((id) => byId.get(id));
+  const items = ids.map((id) => byId.get(id)).filter((c) => c.deadlineSource);
   const related = body.related === true;
   const fallback = (note) => ({
     status: 200,
@@ -208,10 +222,11 @@ export async function generateOverview(body, ip = 'local') {
   ) {
     return fallback('rules');
   }
+  const expires = nextCutoff(items);
   const key = JSON.stringify([
     provider,
     related,
-    today(),
+    expires,
     query.toLowerCase(),
     ids,
     lang,
@@ -225,6 +240,7 @@ export async function generateOverview(body, ip = 'local') {
   // One upstream call for duplicate React StrictMode requests. Cache only validated successes.
   const request = compare(provider, query, items, lang, related)
     .then((value) => {
+      if (Date.now() >= expires) return fallback('rules');
       if (cache.size >= 500) cache.delete(cache.keys().next().value);
       cache.set(key, { at: Date.now(), value });
       return { status: 200, json: value };

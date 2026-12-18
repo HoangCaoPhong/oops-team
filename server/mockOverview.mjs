@@ -1,22 +1,17 @@
-// Shared by the browser and server. The snapshot has dates, not exact closing times.
-const hanoi = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Asia/Ho_Chi_Minh',
-});
-export const today = () => hanoi.format(Date.now());
+import {
+  today,
+  registrationOpen,
+  canCountDown,
+  registrationDay,
+  deadlineRows,
+  hasActiveDeadline,
+} from './deadlines.mjs';
+export { today, registrationOpen, statusAt } from './deadlines.mjs';
 export function daysLeft(deadline) {
   if (!deadline) return null;
   const days = (Date.parse(deadline) - Date.parse(today())) / 86_400_000;
   return Number.isFinite(days) ? days : null;
 }
-// Dates are ISO calendar dates in Hanoi. Never infer an opening that the source did not confirm.
-export function statusAt(c, day = today()) {
-  if (c.endDate && c.endDate < day) return 'Completed';
-  if (c.status === 'Open' && c.deadline && c.deadline < day)
-    return c.startDate > day ? 'Upcoming' : 'Ongoing';
-  return c.status;
-}
-export const registrationOpen = (c) => statusAt(c) === 'Open';
-
 export function looksVietnamese(text) {
   return /[đĐ]|\p{M}/u.test(text.normalize('NFD'));
 }
@@ -70,14 +65,10 @@ export function teamLabel({ teamMin: min, teamMax: max }, lang) {
   return vi ? 'Đội ' + n + ' người' : 'Teams of ' + n;
 }
 
-function registration(c, vi) {
-  if (!registrationOpen(c))
-    return vi ? 'Không nhận đăng ký' : 'Registration not open';
-  if (!c.deadline) return vi ? 'Chưa rõ hạn' : 'No deadline listed';
-  return (
-    (vi ? 'Hạn đăng ký ' : 'Apply by ') +
-    c.deadline.split('-').reverse().join('/')
-  );
+function deadlineText(c, lang) {
+  return deadlineRows(c, lang)
+    .map(([label, value]) => label + ' ' + value)
+    .join(' · ');
 }
 
 const shortNames = {
@@ -125,20 +116,7 @@ function comparison(c, axis, lang, fullTopics = false) {
       '.'
     );
   }
-  if (axis === 'deadline') {
-    if (!registrationOpen(c))
-      return (
-        name +
-        (vi ? ' hiện không nhận đăng ký.' : ' is not accepting registrations.')
-      );
-    if (c.deadline)
-      return (
-        name +
-        (vi ? ' có hạn đăng ký ngày ' : ' has a registration deadline of ') +
-        c.deadline.split('-').reverse().join('/') +
-        '.'
-      );
-  }
+  if (axis === 'deadline') return name + ' · ' + deadlineText(c, lang) + '.';
   if (axis === 'topic' && c.categories.length) {
     const labels = c.categories
       .slice(0, fullTopics ? c.categories.length : 2)
@@ -154,13 +132,12 @@ function comparison(c, axis, lang, fullTopics = false) {
 
 // The model selects the order and the comparison axis. Every factual claim is rendered from a source record.
 export function describePlan(selected, axis, lang) {
-  const vi = lang === 'vi';
   const pair = selected.slice(0, 2);
   const key = {
     topic: (c) => c.categories.join(),
     audience: (c) => [...c.openTo].sort().join(),
     team: (c) => teamLabel(c, lang),
-    deadline: (c) => c.deadline,
+    deadline: (c) => deadlineText(c, lang),
   };
   const distinct = (field) =>
     pair.length === 1 || key[field](pair[0]) !== key[field](pair[1]);
@@ -177,7 +154,7 @@ export function describePlan(selected, axis, lang) {
           ? []
           : [c.openTo.map((x) => audienceLabel(x, lang)).join(', ')]),
         ...(focus === 'team' ? [] : [teamLabel(c, lang)]),
-        registration(c, vi),
+        deadlineText(c, lang),
       ].join(' · '),
     })),
     tips: [],
@@ -186,6 +163,7 @@ export function describePlan(selected, axis, lang) {
 
 export function mockOverview(_query, items, lang, total = items.length) {
   const vi = lang === 'vi';
+  items = items.filter((c) => c.deadlineSource);
   if (!items.length)
     return {
       summary: vi ? 'Chưa có kết quả phù hợp.' : 'No matching competitions.',
@@ -193,7 +171,10 @@ export function mockOverview(_query, items, lang, total = items.length) {
       tips: [],
     };
   const open = items.filter(registrationOpen);
-  const selected = (open.length ? open : items).slice(0, 3);
+  const active = items.filter(
+    (c) => registrationOpen(c) || hasActiveDeadline(c),
+  );
+  const selected = (active.length ? active : items).slice(0, 3);
   const answer = describePlan(selected, 'audience', lang);
   if (items.length === 1) {
     answer.summary = comparison(
@@ -205,22 +186,22 @@ export function mockOverview(_query, items, lang, total = items.length) {
   }
   const range = total > items.length ? ' kết quả đầu' : ' kết quả';
   const nearest = open
-    .filter((c) => c.deadline)
-    .sort((a, b) => a.deadline.localeCompare(b.deadline))[0];
+    .filter(canCountDown)
+    .sort((a, b) => registrationDay(a).localeCompare(registrationDay(b)))[0];
   answer.summary = vi
     ? 'Trong ' +
       items.length +
       range +
       ', có ' +
       open.length +
-      ' cuộc thi đang nhận đăng ký.'
+      ' cuộc thi đã xác nhận đang mở đăng ký hoặc dự thi.'
     : open.length +
       ' of ' +
       (total > items.length ? 'the top ' : 'the ') +
       items.length +
       ' matches' +
       (open.length === 1 ? ' is' : ' are') +
-      ' accepting registrations.';
+      ' confirmed open for registration or entry.';
   if (nearest) answer.summary += ' ' + comparison(nearest, 'deadline', lang);
   return answer;
 }

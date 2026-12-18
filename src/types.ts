@@ -16,6 +16,13 @@ export interface Competition {
   startDate: string;
   endDate: string;
   deadline: string | null;
+  deadlineKind: 'registration' | 'entry' | 'submission' | 'unverified';
+  deadlineTime?: string;
+  deadlineSource?: string;
+  submission?: string;
+  submissionBefore?: boolean;
+  registrationRule?: 'closed' | 'before-submission' | 'team-advisor';
+  registrationSource?: string;
   type: string;
   categories: string[];
   teamMin: number;

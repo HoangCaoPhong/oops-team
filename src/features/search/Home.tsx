@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { competitions } from '../../data';
+import { useCatalogClock } from '../../lib/useCatalogClock';
 import {
   applyFilters,
   emptyFilters,
@@ -30,6 +31,7 @@ import { useT } from '../../lib/i18n';
 const PAGE = 10;
 export default function Home() {
   const { t, lang } = useT();
+  const clock = useCatalogClock();
   const vi = lang === 'vi';
   const [params, setParams] = useSearchParams();
   const q = (params.get('q') ?? '').trim().slice(0, 200);
@@ -43,7 +45,12 @@ export default function Home() {
   if (draft && draft.key !== key) setDraft(null);
   const text = draft?.text ?? q;
   const preview = text.trim();
-  const searched = useMemo(() => searchCompetitions(competitions, q), [q]);
+  const searched = useMemo(
+    // Empty queries return the original array. Renew its identity to refresh open filters too.
+    () => [...searchCompetitions(competitions, q)],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- search ranking reads the catalog clock
+    [q, clock],
+  );
   const results = useMemo(
     () => applyFilters(searched, filters),
     [searched, filters],

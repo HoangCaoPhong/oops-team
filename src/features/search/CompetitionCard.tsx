@@ -8,6 +8,11 @@ import {
   teamLabel,
   topicLabel,
 } from '../../lib/format';
+import {
+  deadlineRows,
+  canCountDown,
+  registrationDay,
+} from '../../../server/deadlines.mjs';
 import { useT } from '../../lib/i18n';
 import { filterLabel } from '../../lib/filters';
 import StatusBadge from '../../components/StatusBadge';
@@ -17,16 +22,22 @@ import CompImage from '../../components/CompImage';
 
 export function ApplyDeadline({ c }: { c: Competition }) {
   const { lang } = useT();
-  const days = daysLeft(c.deadline);
-  if (statusAt(c) !== 'Open' || days === null || days < 0) return null;
+  if (!canCountDown(c)) return null;
+  const days = daysLeft(registrationDay(c));
+  if (days === null || days < 0) return null;
+  const [kind, date] = deadlineRows(c, lang)[0];
   const label =
-    lang === 'vi'
-      ? days === 0
-        ? 'Hạn hôm nay'
-        : `Còn ${days} ngày để ứng tuyển`
-      : days === 0
-        ? 'Apply today'
-        : `${days} day${days === 1 ? '' : 's'} left to apply`;
+    (c.registrationRule === 'team-advisor'
+      ? lang === 'vi'
+        ? 'Cố vấn đăng ký đội'
+        : 'Team advisors register teams'
+      : kind) +
+    ' · ' +
+    (days === 0
+      ? date
+      : lang === 'vi'
+        ? `còn ${days} ngày`
+        : `${days} day${days === 1 ? '' : 's'} left`);
   return (
     <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-[#203932] px-2 py-0.5 font-semibold text-[#35ef82]">
       <span className="size-1.5 shrink-0 rounded-full bg-emerald-500/70" />

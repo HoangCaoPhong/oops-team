@@ -72,20 +72,22 @@ test('search matches complete bilingual concepts, audience and team size togethe
 });
 test('cards, filters, search and summaries agree on registration after the snapshot', () => {
   const ended = {
-    ...byId.get('dao-canh-trai-dat-2026'),
+    ...byId.get('acsl-2026-2027'),
     deadline: '2026-12-16',
+    deadlineTime: '08:00+07:00',
   };
   assert.equal(statusAt(ended), 'Ongoing');
-  assert.equal(statusAt({ ...ended, deadline: '2026-12-17' }), 'Open');
+  assert.equal(statusAt({ ...ended, deadline: '2026-12-17' }), 'Ongoing');
+  assert.equal(statusAt({ ...ended, deadline: '2026-12-18' }), 'Open');
   assert.equal(statusAt({ ...ended, endDate: '2026-12-16' }), 'Completed');
-  assert.deepEqual(searchCompetitions([ended], 'thiết kế còn mở'), []);
+  assert.deepEqual(searchCompetitions([ended], 'phần mềm còn mở'), []);
   assert.deepEqual(
     applyFilters([ended], readFilters(new URLSearchParams('status=Open'))),
     [],
   );
   assert.match(
-    mockOverview('thiết kế', [ended], 'vi').summary,
-    /không nhận đăng ký/i,
+    mockOverview('phần mềm', [ended], 'vi').summary,
+    /Đã đóng đăng ký/i,
   );
 });
 test('each real title finds its own competition first', () => {
@@ -114,9 +116,11 @@ test('filter links round trip, remove unknown and duplicate values, keep all con
   assert.deepEqual(url.getAll('type'), ['Hackathon']);
   assert.equal(url.has('hostType'), false);
   assert.deepEqual(readFilters(url), f);
-  assert.equal(
-    applyFilters(searchCompetitions(competitions, url.get('q')), f).length,
-    2,
+  assert.deepEqual(
+    applyFilters(searchCompetitions(competitions, url.get('q')), f).map(
+      (c) => c.id,
+    ),
+    ['animayo-2027-poster'],
   );
 });
 test('sample listings have distinct source URLs and maintain registration dates', () => {
@@ -126,8 +130,8 @@ test('sample listings have distinct source URLs and maintain registration dates'
     assert.equal(new URL(c.sourceUrl).protocol, 'https:');
   assert.equal(byId.get('mit-50k-vietnam').deadline, '2026-11-22');
   assert.equal(byId.get('hir-writing-2026').deadline, null);
-  assert.equal(byId.get('if-design-student-award-2027').deadline, '2027-02-01');
-  assert.equal(byId.get('blue-ocean-2027').deadline, '2027-02-20');
+  assert.equal(byId.get('if-design-student-award-2027').deadline, '2027-02-03');
+  assert.equal(byId.get('blue-ocean-2027').deadline, null);
 });
 test('HACK@HUSTLY separates registration and submission deadlines', () => {
   const hack = byId.get('hack-at-hustly');
@@ -145,11 +149,11 @@ test('Hanoi calendar dates avoid timezone and remaining-day drift', () => {
   assert.equal(daysLeft(null), null);
   assert.match(
     mockOverview('HUSTLY', [byId.get('hack-at-hustly')], 'vi').picks[0].reason,
-    /Không nhận đăng ký/,
+    /Đã đóng đăng ký/,
   );
 });
 test('overview rejects malformed queries, unknown IDs, duplicates and impossible counts', async () => {
-  const id = competitions[0].id;
+  const id = 'hack-at-hustly';
   for (const body of [
     { query: {}, ids: [] },
     { query: 'x'.repeat(201), ids: [] },
@@ -276,5 +280,75 @@ test('idea search may relax words but keeps explicit eligibility, open date, loc
     candidates('cùng làm ý tưởng sau đại học khởi nghiệp').some(
       (c) => c.id === 'mit-50k-vietnam',
     ),
+  );
+});
+
+test('search and Open filters only promote supported registration and entry dates', () => {
+  const open = readFilters(new URLSearchParams('status=Open'));
+  const selected = () =>
+    applyFilters(searchCompetitions(competitions, ''), open).map((c) => c.id);
+  assert.deepEqual(selected(), [
+    'acsl-2026-2027',
+    'animayo-2027-poster',
+    'earth-prize-2027',
+    'if-design-student-award-2027',
+    'blue-ocean-2027',
+  ]);
+  assert.deepEqual(ids('Blue Ocean đang mở'), ['blue-ocean-2027']);
+  assert.deepEqual(ids('thiết kế đang mở').sort(), [
+    'animayo-2027-poster',
+    'if-design-student-award-2027',
+  ]);
+  Date.now.mock.mockImplementation(() => Date.parse('2027-02-03T22:58:59Z'));
+  assert.deepEqual(selected(), [
+    'if-design-student-award-2027',
+    'blue-ocean-2027',
+  ]);
+  Date.now.mock.mockImplementation(() => Date.parse('2027-02-03T22:59Z'));
+  assert.deepEqual(selected(), ['blue-ocean-2027']);
+  Date.now.mock.mockImplementation(() => Date.parse('2027-02-21T17:00Z'));
+  assert.deepEqual(selected(), []);
+});
+
+test('both detail action layouts, facts and sidebar render verified milestones only', async () => {
+  const { render } = await vite.ssrLoadModule('/scripts/smoke-entry.tsx');
+  for (const [id, expected, excluded] of [
+    [
+      'hack-at-hustly',
+      'Hạn nộp bài · trước 21:00 UTC+07:00 · 19/12/2026',
+      /23:59/,
+    ],
+    ['hir-writing-2026', 'Hạn nộp bài · 02/01/2027', /Hạn đăng ký/],
+    [
+      'diamond-challenge-2026-2027',
+      'Hạn nộp bài · 14/01/2027',
+      /Hạn đăng ký|13[/]01/,
+    ],
+    ['blue-ocean-2027', 'Đăng ký · Trước hạn nộp bài', /Hạn đăng ký|20[/]02/],
+    ['acsl-2026-2027', 'Cố vấn đăng ký đội', /23:59/],
+    ['mit-50k-vietnam', 'Trạng thái · Đã đóng đăng ký', /không nhận đăng ký/i],
+    ['animayo-2027-poster', 'Hạn dự thi · 31/12/2026', /Hạn đăng ký/],
+    [
+      'factorz-tai-xinh-bo-mach',
+      'Thời hạn · Chưa xác minh',
+      /08[/]11|Hạn đăng ký/,
+    ],
+    ['ht-test-1', 'Thời hạn · Chưa xác minh', /20[/]12|Hạn đăng ký/],
+  ]) {
+    const html = render('/c/' + id).replaceAll('<!-- -->', '');
+    const hero = html.match(/<header class="cd-hero[\s\S]*?<\/header>/)[0];
+    assert.equal(hero.split(expected).length - 1, 2, id);
+    assert.doesNotMatch(hero, excluded, id);
+    const facts = html
+      .split('aria-labelledby="facts-title"')[1]
+      .split('</dl>')[0];
+    assert.ok(facts.includes(expected.split(' · ')[0]), id);
+    assert.doesNotMatch(html, /bLrxUf3sby/);
+  }
+  const sidebar = render('/').split('⏰ Sắp hết hạn')[1].split('</section>')[0];
+  assert.match(sidebar, /Hạn dự thi · 31\/12\/2026/);
+  assert.doesNotMatch(
+    sidebar,
+    /ht-test-1|diamond-challenge|dao-canh|factorz|blue-ocean/,
   );
 });

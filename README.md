@@ -48,4 +48,4 @@ Máy chủ đọc `HOST` và `PORT`. Chỉ đặt `TRUST_PROXY=1` sau proxy tin 
 
 Mặc định không gọi nhà cung cấp bên ngoài. Chế độ Anthropic tuỳ chọn yêu cầu `AI_PROVIDER=anthropic`, `AI_MODEL` và `ANTHROPIC_API_KEY` ở máy chủ. Dịch vụ này có thể tính phí. Không đặt khoá vào biến `VITE_*`. Dữ liệu hồ sơ lưu tại trình duyệt, không đưa vào ngữ cảnh AI.
 
-Danh mục lấy từ [Hustly](https://www.hustlyspace.com/) ngày 17/12/2026. Mẫu phân biệt hạn đăng ký với hạn nộp bài, bao gồm MIT $50K Vietnam và HIR Academic Writing Contest. Các mốc ngày không xác nhận giờ đóng đơn. Xem nguồn trước khi đăng ký.
+Danh mục lấy từ [Hustly](https://www.hustlyspace.com/) ngày 17/12/2026. Xem [nguồn và trạng thái từng mốc](docs/deadlines.md) đã rà ngày 19/12/2026. Hạn đăng ký, dự thi và nộp bài được hiển thị riêng. Khi thiếu giờ đóng, kiểm tra lại với ban tổ chức.
