@@ -313,7 +313,7 @@ async function resolveOverview(body, gateway, request, signal, bodySha256) {
     };
   }
   const answer = fallback(result.note);
-  if (result.cooldownMs)
+  if (result.cooldownMs !== undefined)
     answer.headers = {
       'retry-after': String(Math.ceil(result.cooldownMs / 1000)),
       'access-control-expose-headers': 'Retry-After',

@@ -448,6 +448,43 @@ function mockDeadlines(t) {
   };
 }
 
+for (const [status, elapsed, remaining] of [
+  [503, 1_000, '2'],
+  [503, 4_000, null],
+  [429, 1_000, '2'],
+  [429, 4_000, '0'],
+]) {
+  test(`a short settlement ACK delay of ${elapsed}ms does not restart a ${status} cooldown`, async (t) => {
+    const advance = mockDeadlines(t);
+    const release = holdSettlement(t, store);
+    fetch.mock.mockImplementationOnce(
+      () => new Response(null, { status, headers: { 'retry-after': '3' } }),
+    );
+    const pending = post(idea);
+    await flush();
+    assert.equal(store.state.cooldownUntil, 3_000);
+    assert.equal(store.state.pending, false);
+    advance(elapsed);
+    release();
+    const result = await pending;
+    assert.equal(
+      (await result.json()).note,
+      status === 429 ? 'rate-limited' : 'fallback',
+    );
+    assert.equal(result.headers.get('retry-after'), remaining);
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.equal(store.state.sequence, 1);
+    if (elapsed < 3_000) {
+      assert.equal((await post(idea)).headers.get('retry-after'), remaining);
+      assert.equal(fetch.mock.callCount(), 1);
+      advance(3_000 - elapsed);
+    }
+    fetch.mock.mockImplementationOnce(() => reply({ index: 1 }));
+    assert.equal((await (await post(idea)).json()).source, 'ai');
+    assert.equal(fetch.mock.callCount(), 2);
+  });
+}
+
 for (const [status, note, seconds] of [
   [429, 'rate-limited', '163'],
   [503, 'fallback', '163'],

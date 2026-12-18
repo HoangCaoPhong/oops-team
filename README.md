@@ -38,14 +38,14 @@ Hạn đăng ký [HACK@HUSTLY](https://www.hustlyspace.com/c/6Egf9ne6yu) là ng�
 
 | Lệnh                                           | Mục đích                                                                                                                                                         |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`                                  | Phát triển và tóm tắt theo quy tắc nếu chưa đặt biến môi trường.                                                                                                 |
-| `npm run dev:ai`                               | Gọi Ollama tại 127.0.0.1 trên máy chủ, cổng 11434. Cần có sẵn `qwen2.5:7b`.                                                                                      |
-| `npm run build && npm run start:ai`            | Chạy bản build cùng API tại http://127.0.0.1:8080. Dùng `npm start` cho cấu hình mặc định.                                                                       |
+| `npm run dev`                                  | Chạy Vite với API tóm tắt theo quy tắc.                                                                                                                          |
+| `npm run dev:ai`                               | Chạy Vite trên `127.0.0.1` và đặt `AI_PROVIDER=ollama`. API mặc định vẫn dùng quy tắc.                                                                           |
+| `npm run build && npm run start:ai`            | Chạy bản build tại http://127.0.0.1:8080. `start:ai` đặt `AI_PROVIDER=ollama`. Cả `npm start` và `npm run start:ai` đều dùng quy tắc mặc định.                   |
 | `npm run build:preview`                        | Tạo tệp `dist-preview/OOPS-Hustly.html` có thể mở trực tiếp khi ngoại tuyến. Tóm tắt theo quy tắc.                                                               |
 | `npm test && npm run smoke && npm run test:ui` | Kiểm thử logic, dựng các trang, kiểm tra tương tác bằng Chromium và axe-core. Nếu máy thiếu Chromium cho Playwright, cài bằng `npx playwright install chromium`. |
 
-Máy chủ đọc `HOST` và `PORT`. Chỉ đặt `TRUST_PROXY=1` sau proxy tin cậy có ghi lại địa chỉ IP. Trình duyệt gửi từ khoá, ngôn ngữ, chế độ gợi ý, tổng số kết quả và mã cuộc thi tới `POST /api/ai-overview`. Nếu để trống `VITE_API_BASE_URL`, API chạy cùng địa chỉ với giao diện. Nếu dùng máy chủ khác, cần HTTPS và cấu hình CORS của máy chủ đó.
+Máy chủ Node đọc `HOST` và `PORT`. Trình duyệt gửi từ khoá, ngôn ngữ, chế độ gợi ý, tổng số kết quả và mã cuộc thi tới `POST /api/ai-overview`. Nếu để trống `VITE_API_BASE_URL`, API chạy cùng địa chỉ với giao diện. Nếu dùng máy chủ khác, cần HTTPS và cấu hình CORS của máy chủ đó.
 
-Mặc định không gọi nhà cung cấp bên ngoài. Chế độ Anthropic tuỳ chọn yêu cầu `AI_PROVIDER=anthropic`, `AI_MODEL` và `ANTHROPIC_API_KEY` ở máy chủ. Dịch vụ này có thể tính phí. Không đặt khoá vào biến `VITE_*`. Dữ liệu hồ sơ lưu tại trình duyệt, không đưa vào ngữ cảnh AI.
+API mặc định của Vite, Node và Vercel chỉ tóm tắt theo quy tắc. [Hàm xử lý](server/overview.mjs) gọi `createOverviewHandlers()` mà không cấu hình [gateway](server/summary-gateway.mjs) để xác minh yêu cầu và quản lý hạn mức. Chỉ đặt biến môi trường không thể bật Ollama, Anthropic hay OpenAI. Anthropic và OpenAI có thể tính phí. Bản demo không cần khoá API. Không đặt khoá vào biến `VITE_*`. Dữ liệu hồ sơ lưu tại trình duyệt, không đưa vào ngữ cảnh AI.
 
 Danh mục lấy từ [Hustly](https://www.hustlyspace.com/) ngày 17/12/2026. Xem [nguồn và trạng thái từng mốc](docs/deadlines.md) đã rà ngày 19/12/2026. Hạn đăng ký, dự thi và nộp bài được hiển thị riêng. Khi thiếu giờ đóng, kiểm tra lại với ban tổ chức.

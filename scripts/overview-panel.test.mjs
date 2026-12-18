@@ -14,7 +14,7 @@ import {
 import data from '../src/data/competitions.json' with { type: 'json' };
 import * as rules from '../server/mockOverview.mjs';
 import * as deadlines from '../server/deadlines.mjs';
-import { overviewSelection } from '../src/lib/search.ts';
+import { overviewSelection, searchCompetitions } from '../src/lib/search.ts';
 import * as retryAfter from '../server/retryAfter.mjs';
 
 const byId = new Map(data.competitions.map((c) => [c.id, c]));
@@ -117,7 +117,13 @@ function panel() {
     assert.equal(retryRef.current, null);
     state.length = 0;
   }
-  function render(query, filter = '', navigation, related = false) {
+  function render(
+    query,
+    filter = '',
+    navigation,
+    related = false,
+    results = ids.map((id) => byId.get(id)),
+  ) {
     const url = '?q=' + query + filter;
     if (url !== location?.search || navigation) {
       action = navigation ?? 'PUSH';
@@ -127,7 +133,7 @@ function panel() {
     cursor = 0;
     const outer = Panel({
       query,
-      results: ids.map((id) => byId.get(id)),
+      results,
       related,
       retryRef,
     });
@@ -810,4 +816,100 @@ for (const status of [429, 200]) {
     assert.match(ui.render('Marketing 2'), /aiOverview/);
     assert.equal(fetch.mock.callCount(), 4);
   });
+}
+
+test('an HTTP-date without Date does not restart after a slow body', async (t) => {
+  const ui = retryPanel(t);
+  const body = Promise.withResolvers();
+  const start = Date.parse('2026-12-19T09:00:00Z');
+  let elapsed = 0;
+  Date.now.mock.mockImplementation(() => start + elapsed);
+  t.mock.method(performance, 'now', () => elapsed);
+  const advance = (ms) => {
+    elapsed += ms;
+    t.mock.timers.tick(ms);
+  };
+  const fetch = t.mock.method(globalThis, 'fetch', () => ({
+    ok: true,
+    headers: new Headers({
+      'retry-after': new Date(start + 30_000).toUTCString(),
+    }),
+    json: () => body.promise,
+  }));
+  ui.render('Diamond');
+  await flush();
+  advance(10_000);
+  body.resolve({ source: 'mock', note: 'rate-limited', picks: [] });
+  await flush();
+  advance(19_999);
+  ui.render('Diamond');
+  assert.equal(ui.retry(), undefined);
+  ui.submit();
+  advance(1);
+  ui.render('Diamond');
+  assert.equal(typeof ui.retry(), 'function');
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+for (const single of [true, false]) {
+  test(
+    'server clock wins over a fast client for ' +
+      (single ? 'one entry' : 'reordered IDs'),
+    async (t) => {
+      const ui = retryPanel(t);
+      const query = single ? 'Animayo' : 'Marketing';
+      const cutoff = single
+        ? Date.parse('2027-01-01T06:59:00+07:00')
+        : diamondCutoff;
+      const serverStartedAt = cutoff - 120_000;
+      let elapsed = 0;
+      Date.now.mock.mockImplementation(
+        () => cutoff + (single ? 1000 : -1000) + elapsed,
+      );
+      t.mock.method(performance, 'now', () => elapsed);
+      const fetch = t.mock.method(globalThis, 'fetch', (_, init) => {
+        const records = JSON.parse(init.body).ids.map((id) => byId.get(id));
+        return Response.json({
+          ...rules.mockOverview(
+            query,
+            records,
+            'vi',
+            rules.today(serverStartedAt),
+            serverStartedAt,
+          ),
+          source: 'mock',
+          note: 'rules',
+          serverStartedAt,
+        });
+      });
+      const results = () => searchCompetitions(data.competitions, query);
+      const render = () => ui.render(query, '', undefined, false, results());
+      const initial = results().map((c) => c.id);
+      assert.deepEqual(initial, single ? ['animayo-2027-poster'] : ids);
+      render();
+      await flush();
+      const advance = (ms) => {
+        elapsed += ms;
+        t.mock.timers.tick(ms);
+        return render();
+      };
+      const before = advance(2_000);
+      if (!single)
+        assert.deepEqual(
+          results().map((c) => c.id),
+          [...ids].reverse(),
+        );
+      assert.doesNotMatch(before, /Đã đóng dự thi/);
+      assert.ok(before.includes('/c/' + initial[0]));
+      assert.ok(advance(117_999).includes('/c/' + initial[0]));
+      const after = advance(1);
+      if (single) assert.match(after, /Đã đóng dự thi/);
+      else {
+        assert.ok(!after.includes('/c/' + ids[0]));
+        assert.ok(after.includes('/c/' + ids[1]));
+      }
+      await flush();
+      assert.equal(fetch.mock.callCount(), 1);
+    },
+  );
 }

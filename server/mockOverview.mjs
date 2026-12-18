@@ -270,6 +270,7 @@ export function mockOverview(
   asOf = today(),
   now = Date.now(),
   total = items.length,
+  picks,
 ) {
   const vi = lang === 'vi';
   const sourced = items.filter(sourceHost);
@@ -286,8 +287,10 @@ export function mockOverview(
       picks: [],
       tips: [],
     };
-  const active = sourced.filter((c) => isActiveCandidate(c, asOf, now));
-  const selected = (active.length ? active : sourced).slice(0, 3);
+  // Restrict the cards to the validated selection, but count the whole request.
+  const candidates = picks?.length ? picks : sourced;
+  const active = candidates.filter((c) => isActiveCandidate(c, asOf, now));
+  const selected = (active.length ? active : candidates).slice(0, 3);
   const answer = describePlan(selected, 'team', lang, query, asOf, now);
   if (sourced.length === 1) return answer;
   const open = sourced.filter((c) => registrationOpen(c, asOf, now));

@@ -28,7 +28,8 @@ const { competitions, byId } = await vite.ssrLoadModule('/src/data/index.ts');
 const { readAnswer, watchAnswer } = await vite.ssrLoadModule(
   '/src/features/search/overviewAnswer.ts',
 );
-const { searchCompetitions } = await vite.ssrLoadModule('/src/lib/search.ts');
+const { searchCompetitions, overviewSelection } =
+  await vite.ssrLoadModule('/src/lib/search.ts');
 const { applyFilters, readFilters, searchParams } = await vite.ssrLoadModule(
   '/src/lib/filters.ts',
 );
@@ -409,6 +410,31 @@ test('a timestamp without asOf still uses the server clock for the original sele
     readAnswer(answer, marketing, 1000).picks.map((p) => p.id),
     [marketing.ids[1]],
   );
+});
+
+test('VI/EN rules count all eight selected records even with three displayed picks', async () => {
+  Date.now.mock.mockImplementation(() =>
+    Date.parse('2026-12-19T08:00:00+07:00'),
+  );
+  for (const [lang, query, count] of [
+    ['vi', 'cuộc thi', /Trong 8 kết quả có nguồn được chọn, có 5 cuộc thi/],
+    ['en', 'competitions', /5 of the 8 selected matches with deadline sources/],
+  ]) {
+    const input = {
+      query,
+      lang,
+      related: false,
+      ...overviewSelection(searchCompetitions(competitions, query)),
+    };
+    const { json } = await generateOverview(input);
+    assert.equal(json.note, 'rules');
+    assert.equal(input.ids.length, 8);
+    assert.equal(json.picks.length, 3);
+    assert.match(json.summary, count);
+    const view = readAnswer({ ...json, summary: 'untrusted' }, input, 0);
+    assert.equal(view.summary, json.summary);
+    assert.deepEqual(view.picks, json.picks);
+  }
 });
 
 test('P3: an empty rules reply cannot hide sourced results or invent idea picks', () => {

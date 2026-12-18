@@ -500,6 +500,52 @@ async function overviewStates(ctx) {
       /không dùng AI|Không nhận đăng ký/,
     );
   }
+  // Neither a Home remount nor a deadline-driven reordering can restart a
+  // cooldown. Reload 30s into it and wait for an explicit retry at 180s.
+  for (const status of [429, 503]) {
+    const leaveHome = status === 429;
+    const query = leaveHome ? 'Diamond' : 'Marketing';
+    const start = leaveHome ? '2026-12-19T12:00:00' : '2027-01-15T04:59:45';
+    await page.clock.setSystemTime(new Date(start + '+07:00'));
+    const requests = [];
+    const limited = (route) => {
+      requests.push(route.request().postDataJSON().query);
+      return route.fulfill({ status, headers: { 'Retry-After': '180' } });
+    };
+    await page.route(api, limited);
+    await page.goto('/?q=' + query);
+    await panel.waitFor();
+    if (leaveHome) {
+      await page.locator('footer a[href="/projects"]').click();
+      await page.waitForURL('**/projects');
+    } else {
+      await input.fill('no-match-example-903');
+      await input.press('Enter');
+      await page.waitForURL('**/?q=no-match-example-903');
+    }
+    await page.clock.fastForward(30_000);
+    await page.goBack();
+    await panel.waitFor();
+    assert.equal(await input.inputValue(), query);
+    assert.equal(
+      await panel.locator('a[href^="/c/diamond-"]').count(),
+      Number(leaveHome),
+    );
+    assert.deepEqual(requests, [query]);
+    await page.reload();
+    await panel.waitFor();
+    await page.clock.fastForward(145_000);
+    assert.equal(await retry.count(), 0);
+    await input.press('Enter');
+    await page.clock.fastForward(6_000);
+    await retry.waitFor();
+    assert.deepEqual(requests, [query]);
+    await retry.click();
+    await retry.waitFor({ state: 'hidden' });
+    await panel.waitFor();
+    assert.deepEqual(requests, [query, query]);
+    await page.unroute(api, limited);
+  }
   await page.goto('/?q=qxzxzz');
   await page.getByText('Không có cuộc thi nào khớp.').waitFor();
   assert.equal(await page.locator('#overview-body').count(), 0);
@@ -507,7 +553,7 @@ async function overviewStates(ctx) {
   console.log(
     'PASS',
     ctx.pages()[0].viewportSize().width,
-    'summary 429, slow timeout, retry, held Enter, forged text, invalid IDs, sources, empty',
+    'summary 429/503, Back and reload cooldowns, slow timeout, retry, held Enter, forged text, invalid IDs, sources, empty',
   );
 }
 

@@ -218,15 +218,16 @@ try {
           .locator('#overview-body a[href^="/c/hir-writing-2026?"]')
           .waitFor();
       } finally {
-        page.off('request', recordQuery);
         release();
       }
-      assert.deepEqual(queries, ['American Computer', 'HIR Acad']);
       await page.waitForLoadState('networkidle');
-      assert.doesNotMatch(
-        await page.locator('#overview-body').innerText(),
-        /STALE ACSL/,
-      );
+      page.off('request', recordQuery);
+      // HIR is explicitly closed. Its local summary must survive the stale ACSL reply.
+      assert.deepEqual(queries, ['American Computer']);
+      const summary = await page.locator('#overview-body').innerText();
+      assert.match(summary, /Đã đóng đăng ký/);
+      assert.match(summary, /Bản tóm tắt này được tạo theo quy tắc/);
+      assert.doesNotMatch(summary, /STALE ACSL|American Computer/);
       assert.equal(new URL(page.url()).searchParams.get('q'), 'HIR Acad');
       await page.goBack();
       await page.waitForURL(filtered);

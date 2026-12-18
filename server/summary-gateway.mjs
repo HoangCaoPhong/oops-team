@@ -88,7 +88,6 @@ async function dispatch(store, subject, eligible, flight, invoke) {
     retryFor: subject,
   });
   if (!Number.isSafeInteger(wait) || wait < 0) return denied;
-  if (deadline.aborted) flight.refreshWait = true;
   // The ACK can arrive during a waiter's readback. Keep the confirmed delay
   // for that waiter, never the AI answer that a later peer may still receive.
   const fallback = result.value ? timeout : result;
@@ -177,9 +176,9 @@ export function createSummaryGateway({ enabled, verify, store } = {}) {
         }
       });
       if (callerSignal.aborted || Date.now() >= expiresAt) return denied;
-      // An ACK may arrive between two waiters' deadlines. Its original
-      // delay is relative to the commit, not to the later waiter's response.
-      if (!signal.aborted && !(flight.refreshWait && result.cooldownMs))
+      // Even a timely ACK can arrive after a short cooldown has expired.
+      // A settled ticket's delay is relative to the commit, not the response.
+      if (!signal.aborted && !(flight.ticket && result.cooldownMs))
         return result;
       if (!valid()) return denied;
       // A delayed reservation can use the last slot without dispatching.
@@ -189,7 +188,6 @@ export function createSummaryGateway({ enabled, verify, store } = {}) {
 
       // Leave room before the client's 18s timeout. Never replay the model
       // or publish its late answer while the original store ACK is missing.
-      flight.refreshWait = true;
       const check = AbortSignal.any([callerSignal, AbortSignal.timeout(250)]);
       const status = await untilAbort(
         settlementStatus(store, flight.ticket, subject),
@@ -199,7 +197,13 @@ export function createSummaryGateway({ enabled, verify, store } = {}) {
       if (check.aborted || !status)
         return flight.confirmedFallback ?? providerTimeout;
       if (status.note) return status;
-      if (!status.cooldownMs) return timeout;
+      if (!status.cooldownMs) {
+        if (signal.aborted) return timeout;
+        // A missing hint on a 429 would start a fresh 60s client cooldown.
+        return result.note === 'rate-limited'
+          ? { note: result.note, cooldownMs: 0 }
+          : { note: result.note };
+      }
       return { note: flight.settlementNote, cooldownMs: status.cooldownMs };
     } catch {
       return denied;

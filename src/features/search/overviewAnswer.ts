@@ -1,4 +1,4 @@
-import type { AiOverview } from '../../types';
+import type { AiOverview, Competition } from '../../types';
 import { byId } from '../../data';
 import { isActiveCandidate, nextCutoff } from '../../../server/deadlines.mjs';
 import {
@@ -22,10 +22,11 @@ export function localSummary(
   note: string,
   asOf?: string,
   now?: number,
+  picks?: Competition[],
 ): AiOverview {
   const items = related ? [] : ids.map((id) => byId.get(id)!).filter(Boolean);
   return {
-    ...mockOverview(query, items, lang, asOf, now, total),
+    ...mockOverview(query, items, lang, asOf, now, total, picks),
     source: 'mock',
     note,
   };
@@ -90,10 +91,8 @@ export function readAnswer(
       (related && selected.length)
     )
       throw new Error('Invalid fallback');
-    // Empty rules replies still need the original records to distinguish missing sources.
-    const picked = selected.length ? selected.map((c) => c.id) : ids;
     return {
-      ...localSummary({ ...input, ids: picked }, note, day, now),
+      ...localSummary(input, note, day, now, selected),
       serverStartedAt: answer.serverStartedAt,
     };
   }

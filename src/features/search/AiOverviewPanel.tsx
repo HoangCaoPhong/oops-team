@@ -20,6 +20,7 @@ import { overviewSelection } from '../../lib/search';
 import {
   isActiveCandidate,
   registrationState,
+  today,
 } from '../../../server/deadlines.mjs';
 import { retryDelayMs } from '../../../server/retryAfter.mjs';
 import { ideaMiss, sourceHost } from '../../../server/mockOverview.mjs';
@@ -39,11 +40,40 @@ const providerNames = {
 
 type Failure = { note: string; until?: number };
 
-function hasCandidate(input: SearchInput) {
+function hasCandidate(input: SearchInput, serverOrigin?: number) {
+  const now =
+    serverOrigin === undefined ? Date.now() : serverOrigin + performance.now();
+  const day = today(now);
   return input.ids.some((id) => {
     const c = byId.get(id)!;
-    return isActiveCandidate(c) || registrationState(c) === 'check';
+    return (
+      isActiveCandidate(c, day, now) ||
+      registrationState(c, day, now) === 'check'
+    );
   });
+}
+
+// A fast device can cross a timed deadline first. Let the server check it
+// on submission, but never send an explicitly closed listing like HIR alone.
+function canCheck(input: SearchInput) {
+  return (
+    input.ids.some((id) => {
+      const c = byId.get(id)!;
+      return c.status === 'Open' && c.registrationRule !== 'closed';
+    }) || hasCandidate(input)
+  );
+}
+
+function historyFailure(): Failure | undefined {
+  const saved = window.history?.state?.overviewRetry;
+  if (
+    !saved ||
+    !['rate-limited', 'timeout', 'offline', 'fallback'].includes(saved.note)
+  )
+    return;
+  const remaining = saved.until - Date.now();
+  if (Number.isFinite(saved.until) && remaining > 0)
+    return { note: saved.note, until: performance.now() + remaining };
 }
 
 export default function AiOverviewPanel({
@@ -116,6 +146,9 @@ function Overview({
   const [input] = useState(latest);
   const [restore] = useState(navigation === 'POP');
   const [initialCount] = useState(resultCount);
+  const [serverOrigin, setServerOrigin] = useState<number | undefined>(
+    undefined,
+  );
   const [answer, setData] = useState<AiOverview | null>(() =>
     import.meta.env.VITE_ROUTER === 'memory'
       ? localSummary(input, 'rules')
@@ -129,31 +162,57 @@ function Overview({
   const retryReady = retryState === 'ready';
   const retried = useRef(false);
   const retry = useCallback(() => {
-    if (retried.current || !hasCandidate(latest)) return;
+    if (retried.current || !hasCandidate(latest, serverOrigin)) return;
     retried.current = true;
     onRetry();
-  }, [latest, onRetry]);
+  }, [latest, onRetry, serverOrigin]);
 
   useEffect(() => {
     if (!input.ids.length) return;
     const payload = JSON.stringify(input);
-    const previous = restore ? failures.get(payload) : undefined;
-    // Only transport/error state, scoped to this mounted search, never credentials or responses.
-    function remember(note: string, ms?: number) {
+    const previous = restore
+      ? (failures.get(payload) ?? historyFailure())
+      : undefined;
+    const entry = window.history?.state?.key;
+    let headers: Headers | undefined;
+    function remember(note: string) {
+      // Resolve absolute HTTP dates when the body finishes, including errors.
+      const ms =
+        note === 'quota-exhausted'
+          ? undefined
+          : (retryDelayMs(headers) ??
+            (note === 'rate-limited' ? 60_000 : undefined));
       failures.set(payload, {
         note,
         until: ms === undefined ? undefined : performance.now() + ms,
       });
       if (failures.size > 12) failures.delete(failures.keys().next().value!);
+      waitForRetry(ms);
+      // Preserve only an active cooldown on this history entry across reloads
+      // and unmounts. No query, response or provider credentials are stored.
+      const history = window.history;
+      if (ms && history && history.state?.key === entry) {
+        try {
+          history.replaceState(
+            {
+              ...history.state,
+              overviewRetry: { note, until: Date.now() + ms },
+            },
+            '',
+          );
+        } catch {
+          // Restricted history access still leaves the in-memory timer intact.
+        }
+      }
     }
     // A fetch timeout must not cancel the fallback's day watcher.
     const lifetime = new AbortController();
     const controller = new AbortController();
     let timeout: number | undefined;
     let cooldown: number | undefined;
-    let delay: number | undefined;
     function waitForRetry(ms: number | undefined) {
       if (ms === undefined) return;
+      if (ms === 0) return setRetryState('ready');
       setRetryState('waiting');
       // Longer Retry-After delays would overflow a single browser timer.
       const step = Math.min(ms, 2_147_483_647);
@@ -187,7 +246,7 @@ function Overview({
         });
         if (controller.signal.aborted) return;
         // Keep the server's delay even if decoding or validating the body fails.
-        delay = retryDelayMs(response.headers);
+        headers = response.headers;
         if (!response.ok) {
           const note =
             response.status === 429
@@ -195,19 +254,14 @@ function Overview({
               : [408, 504].includes(response.status)
                 ? 'timeout'
                 : 'offline';
-          if (response.status === 429) delay ??= 60_000;
           local(note);
-          remember(note, delay);
-          waitForRetry(delay);
+          remember(note);
           return;
         }
         const json = await response.json();
         if (!controller.signal.aborted) {
           const note = json?.source === 'mock' ? json.note : undefined;
-          if (note === 'rate-limited') {
-            failure = note;
-            delay ??= 60_000;
-          }
+          if (note === 'rate-limited') failure = note;
           recheck.current = watchAnswer(
             json,
             input,
@@ -215,27 +269,27 @@ function Overview({
             lifetime.signal,
             setData,
           );
-          if (note === 'quota-exhausted') remember(note);
-          else if (
+          if (json.serverStartedAt !== undefined)
+            setServerOrigin(json.serverStartedAt - started);
+          if (
+            note === 'quota-exhausted' ||
             note === 'rate-limited' ||
             note === 'fallback' ||
             note === 'timeout'
           ) {
-            remember(note, delay);
-            waitForRetry(delay);
+            remember(note);
           } else failures.delete(payload);
         }
       } catch {
         if (!controller.signal.aborted) {
           local(failure);
-          remember(failure, delay);
-          waitForRetry(delay);
+          remember(failure);
         }
       } finally {
         clearTimeout(timeout);
       }
     }
-    if (import.meta.env.VITE_ROUTER === 'memory' || !hasCandidate(input)) {
+    if (import.meta.env.VITE_ROUTER === 'memory' || !canCheck(input)) {
       local(input.related ? 'no-match' : 'rules');
     } else if (previous) {
       local(previous.note);
@@ -245,13 +299,12 @@ function Overview({
       timeout = window.setTimeout(() => {
         controller.abort();
         local('timeout');
-        remember('timeout', delay);
-        waitForRetry(delay);
+        remember('timeout');
       }, 18_000);
       // StrictMode can dispose a mount immediately, before it needs a request.
       queueMicrotask(() => {
         if (controller.signal.aborted) return;
-        if (hasCandidate(input)) void request();
+        if (canCheck(input)) void request();
         else {
           clearTimeout(timeout);
           local(input.related ? 'no-match' : 'rules');
@@ -270,12 +323,16 @@ function Overview({
   const { related } = latest;
   const changed = !input.ids.length || input.related !== related;
   const ai = !changed && answer?.source === 'ai';
-  const selected = ai ? input : latest;
-  const count = ai ? initialCount : resultCount;
+  // Clock-driven re-ranking must not replace a server-timed summary with
+  // a new selection made on the device clock. Its watcher expires picks.
+  const pinned = ai || (!changed && answer?.serverStartedAt !== undefined);
+  const selected = pinned ? input : latest;
+  const count = pinned ? initialCount : resultCount;
   const { total } = selected;
   const data =
     changed ||
-    (answer?.source === 'mock' &&
+    (!pinned &&
+      answer?.source === 'mock' &&
       input !== latest &&
       JSON.stringify(input) !== JSON.stringify(latest))
       ? localSummary(latest, changed ? 'changed' : (answer?.note ?? 'rules'))
@@ -290,7 +347,7 @@ function Overview({
         ? t('aiOverview')
         : t('aiMock');
   const exhausted = data?.note === 'quota-exhausted';
-  const eligible = hasCandidate(latest);
+  const eligible = hasCandidate(latest, serverOrigin);
   const issue = !eligible
     ? ''
     : changed && import.meta.env.VITE_ROUTER !== 'memory'

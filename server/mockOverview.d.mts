@@ -26,6 +26,7 @@ export function mockOverview(
   asOf?: string,
   now?: number,
   total?: number,
+  picks?: Competition[],
 ): Omit<AiOverview, 'source'> & { asOf: string };
 export function daysLeft(deadline: string | null | undefined): number | null;
 export function statusAt(c: Competition, day?: string): string;
