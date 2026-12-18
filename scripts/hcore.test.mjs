@@ -17,7 +17,7 @@ const { creditedResults, personScore } =
   await vite.ssrLoadModule('/src/lib/hcore.ts');
 const { byId } = await vite.ssrLoadModule('/src/data/index.ts');
 const { actions, getState } = await vite.ssrLoadModule('/src/lib/store.ts');
-const { rankRows } = await vite.ssrLoadModule(
+const { rankRows, rankOf } = await vite.ssrLoadModule(
   '/src/features/profile/ranking.ts',
 );
 
@@ -233,14 +233,80 @@ test('HCORE preserves ambiguity when an ID survives only in the profile', (t) =>
     assert.equal(actions.addResult(rows[2]), true);
   }
   assert.equal(personScore([linked, manual]), 100);
-  assert.equal(
-    personScore([linked, { ...retired, verified: false }, manual]),
-    160,
-  );
+  for (const rows of [
+    [linked, manual],
+    [manual, linked],
+  ]) {
+    saved.load(...rows);
+    actions.setLang('vi');
+    const rank = () => rankOf(rankRows(getState().me), 'me');
+    const before = rank();
+    assert.equal(actions.addResult(retired), true);
+    assert.equal(personScore(saved.rows()), 100);
+    assert.equal(rank(), before);
+    actions.removeResult(saved.rows().at(-1).id);
+    assert.equal(personScore(saved.rows()), 100);
+    assert.equal(rank(), before);
+    const pending = { ...retired, verified: false };
+    for (const all of [
+      [pending, ...rows],
+      [...rows, pending],
+    ]) {
+      const me = (achievements) =>
+        rankRows({ ...getState().me, achievements }).find((p) => p.isMe);
+      assert.equal(me(all).score, 100);
+      assert.equal(me(all).score, personScore(all.filter((a) => a.verified)));
+      assert.equal(me(all).verifiedCount, 1);
+    }
+  }
   assert.equal(
     personScore([linked, { ...retired, title: 'Other Cup' }, manual]),
     160,
   );
+});
+
+test('HCORE blocks new identical manual claims without coalescing ambiguous saved evidence', (t) => {
+  const saved = savedProfile(t);
+  const retired = { ...linked, competitionId: 'retired' };
+  for (const pair of [
+    [linked, retired],
+    [retired, linked],
+  ]) {
+    saved.load(...pair);
+    assert.equal(actions.addResult(manual), true);
+    assert.equal(personScore(saved.rows()), 120);
+    assert.equal(actions.addResult(manual), false);
+    const id = saved.rows().at(-1).id;
+    actions.attachProof(id, 'sample.pdf');
+    actions.approveDemo(id);
+    assert.equal(personScore(saved.rows()), 220);
+    assert.equal(
+      actions.addResult({ ...manual, title: ' HACK@Hustly 2026 ' }),
+      false,
+    );
+    assert.equal(actions.addResult(manual), false);
+    assert.equal(saved.rows().length, 3);
+    assert.equal(personScore(saved.rows()), 220);
+    assert.equal(personScore([...saved.rows(), manual]), 320);
+  }
+});
+
+test('HCORE treats only spacing around the FactorZ hyphen as optional', (t) => {
+  const saved = savedProfile(t);
+  const competitionId = 'factorz-tai-xinh-bo-mach';
+  const title = byId.get(competitionId).title;
+  const entry = { ...linked, competitionId, title, tier: 'C' };
+  const typed = { ...manual, title: title.replace(' - FactorZ', '-FactorZ') };
+  assert.notEqual(typed.title, title);
+  for (const [first, second] of [
+    [entry, typed],
+    [typed, entry],
+  ]) {
+    assert.equal(personScore([first, second]), 100);
+    saved.load(first);
+    assert.equal(actions.addResult(second), false);
+  }
+  assert.equal(personScore([entry, { ...manual, title: 'FactorZ' }]), 130);
 });
 
 test('HCORE retains unnamed legacy rows without assigning unsupported points', (t) => {

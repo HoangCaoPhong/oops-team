@@ -80,7 +80,7 @@ function resultTitle(title: string) {
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .replace(/\b((?:19|20)\d{2})\s*[-‐‑‒–—−]\s*((?:19|20)\d{2})\b/g, '$1-$2')
-    .replace(/\s*@\s*/g, '@');
+    .replace(/\s*([@-])\s*/g, '$1');
 }
 
 export function achievementKey(
@@ -104,6 +104,7 @@ export function achievementKey(
   const match = matches[0];
   const title = resultTitle(match.title);
   for (const row of profile) {
+    if (!row.verified) continue;
     const prior = row.competitionId?.trim();
     if (!prior || prior === match.id || row.year !== a.year) continue;
     const saved = resultTitle(row.title ?? '');
@@ -111,6 +112,13 @@ export function achievementKey(
       return null;
   }
   return `${a.year}/id/${match.id}`;
+}
+
+// Ambiguous legacy evidence stays separate. New manual submissions still need a unique name and year.
+export function submissionKey(a: Achievement, profile: readonly Achievement[]) {
+  return (
+    achievementKey(a, profile) ?? `${a.year}/manual/${resultTitle(a.title)}`
+  );
 }
 
 // Preserve old records but credit only the best verified result for a competition in a given year.

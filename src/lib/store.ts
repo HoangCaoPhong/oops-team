@@ -1,11 +1,6 @@
 /** Local demo only. Contacts, posts and actions stay in this browser. */
 import { useSyncExternalStore } from 'react';
-import {
-  achievementKey,
-  currentYear,
-  RESULTS,
-  type Achievement,
-} from './hcore';
+import { submissionKey, currentYear, RESULTS, type Achievement } from './hcore';
 import { peopleByHandle, seedPosts, type Post } from '../data/people';
 import { byId } from '../data';
 
@@ -315,10 +310,8 @@ export const actions = {
       )
         return list;
       const next = [...list, row];
-      const key = achievementKey(row, next);
-      return key !== null && list.some((a) => achievementKey(a, next) === key)
-        ? list
-        : next;
+      const key = submissionKey(row, list);
+      return list.some((a) => submissionKey(a, list) === key) ? list : next;
     });
     return state.me.achievements.includes(row);
   },
