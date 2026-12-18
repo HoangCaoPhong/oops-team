@@ -1,3 +1,4 @@
+import { ArrowRight, UsersRound } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useState } from 'react';
 import { competitions } from '../../data';
@@ -105,16 +106,18 @@ export default function RightSidebar() {
       <Listing deadlines />
       <section className="card overflow-hidden">
         <div className="aspect-video bg-linear-to-br from-[#1b2231] to-[#101217]">
-          <img
-            src="https://www.hustlyspace.com/images/tips.jpg"
-            alt=""
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            onError={(e) => {
-              e.currentTarget.hidden = true;
-            }}
-            className="size-full object-cover"
-          />
+          {import.meta.env.VITE_ROUTER !== 'memory' && (
+            <img
+              src="https://www.hustlyspace.com/images/tips.jpg"
+              alt=""
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.hidden = true;
+              }}
+              className="size-full object-cover"
+            />
+          )}
         </div>
         <div className="space-y-2 p-4">
           <h2 className="text-sm font-bold">
@@ -150,6 +153,24 @@ export default function RightSidebar() {
         >
           {t('seeMore')}
         </a>
+      </section>
+      <section className="card space-y-2 p-4">
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <UsersRound size={19} className="text-blue-300" />
+          {lang === 'vi' ? 'Tìm đồng đội' : 'Find teammates'}
+        </h2>
+        <p className="text-sm text-white/70">
+          {lang === 'vi'
+            ? 'Tìm theo kỹ năng, trường hoặc cuộc thi đã tham gia.'
+            : 'Search by skill, school or past competition.'}
+        </p>
+        <Link
+          to="/leaderboard"
+          className="inline-flex items-center gap-1 py-2 text-sm text-blue-300 hover:underline"
+        >
+          {lang === 'vi' ? 'Khám phá hồ sơ' : 'Explore profiles'}{' '}
+          <ArrowRight size={16} />
+        </Link>
       </section>
     </aside>
   );

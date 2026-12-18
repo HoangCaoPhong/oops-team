@@ -1,6 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Check, Clock, Link2, MapPin, X } from 'lucide-react';
+import Avatar from '../../components/Avatar';
+import { people } from '../../data/people';
+import { creditedResults, RESULT_VI, TIER_RULE } from '../../lib/hcore';
+import { useStore } from '../../lib/store';
+import TierBadge from '../../components/TierBadge';
 import { byId } from '../../data';
 import { fmtDate, leftLabel, statusAt, teamLabel } from '../../lib/format';
 import { filterLabel } from '../../lib/filters';
@@ -13,6 +18,7 @@ import { ApplyDeadline, CompetitionTags } from '../search/CompetitionCard';
 export default function CompetitionDetail() {
   const { id = '' } = useParams();
   const { t, lang } = useT();
+  const me = useStore((s) => s.me);
   const vi = lang === 'vi';
   const [copy, setCopy] = useState<'idle' | 'done' | 'manual'>('idle');
   const { state, search } = useLocation();
@@ -30,6 +36,16 @@ export default function CompetitionDetail() {
     if (state?.search === search) navigate(-1);
     else navigate({ pathname: '/', search }, { replace: true });
   }
+
+  const participants = [
+    ...people,
+    { name: me.name, handle: 'me', achievements: me.achievements },
+  ];
+  const alumni = participants.flatMap((p) =>
+    creditedResults(p.achievements)
+      .filter((a) => a.competitionId === c?.id)
+      .map((a) => ({ p, a })),
+  );
 
   const source = c?.sourceUrl;
   const status = c && statusAt(c);
@@ -124,6 +140,9 @@ export default function CompetitionDetail() {
             <h1 className="mt-5 text-[22px] leading-[27px] font-extrabold">
               {c.title}
             </h1>
+            <div className="mt-3">
+              <TierBadge tier={TIER_RULE(c)} />
+            </div>
             <p className="mt-3 text-xs leading-[18px] text-white/60">
               {vi ? 'Tổ chức bởi' : 'Hosted by'}{' '}
               <span className="font-semibold text-white">{c.organizer}</span>
@@ -273,6 +292,36 @@ export default function CompetitionDetail() {
                     <li key={p}>{p}</li>
                   ))}
                 </ul>
+              </section>
+            )}
+            {alumni.length > 0 && (
+              <section className="mt-6">
+                <h2 className="mb-3 text-xl font-bold">
+                  {lang === 'vi'
+                    ? 'Người đã đạt thành tích ở cuộc thi này'
+                    : 'People with results in this competition'}
+                </h2>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {alumni.map(({ p, a }) => (
+                    <Link
+                      key={p.handle + '/' + a.year}
+                      to={`/u/${p.handle}?tab=achievements`}
+                      className="card flex min-w-0 items-center gap-3 p-3 hover:border-white/25"
+                    >
+                      <Avatar name={p.name} />
+                      <div>
+                        <p className="font-semibold">
+                          {p.name}{' '}
+                          <span className="text-xs text-white/60">demo</span>
+                        </p>
+                        <p className="text-sm text-white/60">
+                          {lang === 'vi' ? RESULT_VI[a.result] : a.result} ·{' '}
+                          {a.year}
+                        </p>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
               </section>
             )}
           </div>

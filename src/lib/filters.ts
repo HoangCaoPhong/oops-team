@@ -1,16 +1,20 @@
 import { HOST_TYPES, OPEN_TO, STATUSES, TYPES, competitions } from '../data';
 import type { Competition } from '../types';
-import type { Lang } from './i18n';
-import { statusAt, topicLabel } from './format';
+import type { Lang } from './store';
+import {
+  audienceLabel,
+  statusAt,
+  topicLabel,
+} from '../../server/mockOverview.mjs';
 
 export const filterOptions = {
   status: STATUSES,
   type: TYPES,
+  openTo: OPEN_TO,
+  hostType: HOST_TYPES,
   categories: Array.from(
     new Set(competitions.flatMap((c) => c.categories)),
   ).sort(),
-  hostType: HOST_TYPES,
-  openTo: OPEN_TO,
 };
 export type Field = keyof typeof filterOptions;
 export const fields = Object.keys(filterOptions) as Field[];
@@ -25,25 +29,25 @@ export const emptyFilters: Filters = {
 
 const viLabels: Record<string, string> = {
   'High School Student': 'Học sinh THPT',
-  'University Student': 'Sinh viên đại học',
-  Professional: 'Người đi làm',
-  'Graduate / Postgraduate': 'Sau đại học',
   Open: 'Đang mở',
   Ongoing: 'Đang diễn ra',
-  Upcoming: 'Sắp diễn ra',
+  Upcoming: 'Sắp mở',
   Completed: 'Đã kết thúc',
   'Student Organization': 'Tổ chức sinh viên',
-  'Company / Corporate / NGO': 'Doanh nghiệp / Tổ chức / NGO',
-  'Pitch / Startup': 'Pitch / Khởi nghiệp',
-  'Research / Paper': 'Nghiên cứu / Bài viết',
-  'Case Competition': 'Thi giải tình huống',
+  'Company / Corporate / NGO': 'Doanh nghiệp, tổ chức',
+  'Pitch / Startup': 'Khởi nghiệp',
+  'Research / Paper': 'Nghiên cứu',
+  'Case Competition': 'Giải quyết tình huống',
   'Debate / MUN': 'Tranh biện / MUN',
 };
 
 export function filterLabel(field: Field, value: string, lang: Lang) {
   if (lang === 'en') return value;
   if (field === 'categories') return topicLabel(value, lang);
-  return viLabels[value] ?? value;
+  const label =
+    viLabels[value] ??
+    (field === 'openTo' ? audienceLabel(value, lang) : value);
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 export function readFilters(params: URLSearchParams): Filters {

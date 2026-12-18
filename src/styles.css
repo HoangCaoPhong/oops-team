@@ -1,12 +1,20 @@
 @import 'tailwindcss';
-@import '@fontsource/inter/400.css';
-@import '@fontsource/inter/500.css';
-@import '@fontsource/inter/600.css';
-@import '@fontsource/inter/700.css';
+@import '@fontsource/inter/latin-400.css';
+@import '@fontsource/inter/vietnamese-400.css';
+@import '@fontsource/inter/latin-500.css';
+@import '@fontsource/inter/vietnamese-500.css';
+@import '@fontsource/inter/latin-600.css';
+@import '@fontsource/inter/vietnamese-600.css';
+@import '@fontsource/inter/latin-700.css';
+@import '@fontsource/inter/vietnamese-700.css';
 
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --color-ink: #0a0b0d;
+  --color-panel-2: #1c1f26;
+  --color-muted: #9aa0ab;
+  --color-good: #22c55e;
+  --color-warn: #f59e0b;
   --color-panel: #1d1e22;
   --color-line: #45474c;
   --color-brand: #71b2ff;
@@ -113,9 +121,61 @@ html:has(dialog:modal) {
   overflow: hidden;
 }
 @media (prefers-reduced-motion: reduce) {
+  .shimmer {
+    animation: none;
+  }
   *,
   *::before,
   *::after {
     transition-duration: 0s !important;
   }
+}
+
+.input {
+  background: transparent;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 12px;
+  min-width: 0;
+}
+.input:focus {
+  border-color: var(--color-brand);
+}
+.shimmer {
+  background: linear-gradient(90deg, #262a33 0%, #343946 50%, #262a33 100%);
+  background-size: 200% 100%;
+  animation: sh 1.4s infinite;
+  border-radius: 8px;
+}
+@keyframes sh {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.input:not([name='q']) {
+  padding: 10px 12px;
+}
+select.input,
+input.input,
+textarea.input {
+  font-size: 16px;
+}
+
+.profile-cover {
+  background:
+    repeating-radial-gradient(
+      ellipse at 88% 160%,
+      transparent 0 16px,
+      rgb(154 196 255 / 0.19) 17px 18px,
+      transparent 19px 28px
+    ),
+    linear-gradient(110deg, #332352, #223d66 52%, #1b4665);
+}
+.poster-mark {
+  background-image: repeating-radial-gradient(
+    ellipse at 85% 90%,
+    transparent 0 12px,
+    rgb(255 255 255 / 0.08) 12.5px 13px,
+    transparent 13.5px 20px
+  );
 }

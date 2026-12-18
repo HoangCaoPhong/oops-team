@@ -1,35 +1,40 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
-import { LanguageContext, type Lang } from './lib/i18n';
+import { useT } from './lib/i18n';
 import Layout from './components/Layout';
 import Home from './features/search/Home';
 import CompetitionDetail from './features/competitions/CompetitionDetail';
 import Projects from './features/projects/Projects';
+import Profile from './features/profile/Profile';
+import Leaderboard from './features/profile/Leaderboard';
+import Activities from './features/profile/Activities';
 import NotFound from './pages/NotFound';
 
 export default function App() {
-  const [lang, setLang] = useState<Lang>('vi');
-  const { pathname } = useLocation();
-  const section = pathname.startsWith('/c/') ? '/' : pathname;
+  const { pathname, hash } = useLocation();
+  const { lang } = useT();
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+  const section = pathname.startsWith('/c/') ? '/' : pathname;
   useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [section]);
+    const anchor = hash && document.getElementById(hash.slice(1));
+    if (anchor) anchor.scrollIntoView();
+    else window.scrollTo(0, 0);
+  }, [section, hash]);
   return (
-    <LanguageContext.Provider
-      value={{ lang, toggle: () => setLang((l) => (l === 'vi' ? 'en' : 'vi')) }}
-    >
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<Home />}>
-            <Route path="c/:id" element={<CompetitionDetail />} />
-          </Route>
-          <Route path="projects" element={<Projects />} />
-          <Route path="*" element={<NotFound />} />
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/" element={<Home />}>
+          <Route path="c/:id" element={<CompetitionDetail />} />
         </Route>
-      </Routes>
-    </LanguageContext.Provider>
+        <Route path="projects" element={<Projects />} />
+        <Route path="leaderboard" element={<Leaderboard />} />
+        <Route path="your-activities" element={<Activities />} />
+        <Route path="u/:handle" element={<Profile />} />
+        <Route path="me" element={<Profile />} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
   );
 }

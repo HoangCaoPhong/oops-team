@@ -3,10 +3,14 @@ import { FolderPlus, Menu, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Logo from './Logo';
 import Footer from './Footer';
+import Avatar from './Avatar';
+import { useMemoryOnly, useStore } from '../lib/store';
 import { useT } from '../lib/i18n';
 
 export default function Layout() {
   const { t, lang, toggle } = useT();
+  const meName = useStore((s) => s.me.name);
+  const memoryOnly = useMemoryOnly();
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
   const menu = useRef<HTMLButtonElement>(null);
@@ -69,7 +73,7 @@ export default function Layout() {
             id="site-nav"
             onClick={() => setOpen(false)}
             aria-label={lang === 'vi' ? 'Điều hướng chính' : 'Main navigation'}
-            className={`absolute top-full left-0 w-full flex-col gap-3 bg-ink px-5 pb-5 text-sm text-white/70 ${open ? 'flex' : 'hidden'} lg:top-1/2 lg:left-1/2 lg:flex lg:w-auto lg:-translate-x-1/2 lg:-translate-y-1/2 lg:flex-row lg:gap-10 lg:bg-transparent lg:p-0`}
+            className={`absolute top-full left-0 w-full flex-col gap-3 bg-ink px-5 pb-5 text-sm text-white/70 ${open ? 'flex' : 'hidden'} lg:top-1/2 lg:left-1/2 lg:flex lg:w-auto lg:-translate-x-1/2 lg:-translate-y-1/2 lg:flex-row lg:gap-5 xl:gap-10 lg:bg-transparent lg:p-0`}
           >
             <Link
               to="/"
@@ -89,13 +93,22 @@ export default function Layout() {
             >
               {t('projects')}
             </Link>
-            <a
-              rel="noreferrer"
-              href="https://www.hustlyspace.com/your-activities"
+            <Link
+              to="/leaderboard"
               className="nav-item"
+              aria-current={pathname === '/leaderboard' ? 'page' : undefined}
+            >
+              {t('people')}
+            </Link>
+            <Link
+              to="/your-activities"
+              className="nav-item"
+              aria-current={
+                pathname === '/your-activities' ? 'page' : undefined
+              }
             >
               {t('activities')}
-            </a>
+            </Link>
             <div className="flex gap-3 lg:hidden">
               {create}
               {langButton}
@@ -113,6 +126,14 @@ export default function Layout() {
             >
               {t('login')}
             </a>
+            <Link
+              to="/me"
+              aria-label={t('myProfile')}
+              title={t('myProfile')}
+              className="rounded-full"
+            >
+              <Avatar name={meName} size={36} />
+            </Link>
             <button
               ref={menu}
               className="grid size-11 place-items-center lg:hidden"
@@ -127,6 +148,16 @@ export default function Layout() {
         </div>
       </header>
       <main className="mx-auto max-w-[1440px] px-4 pb-10 sm:px-6">
+        {memoryOnly && (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-100"
+          >
+            {lang === 'vi'
+              ? 'Không thể lưu vào trình duyệt. Thay đổi chỉ giữ trong tab này và sẽ mất khi tải lại.'
+              : 'Browser storage unavailable. Changes in this tab will be lost on reload.'}
+          </p>
+        )}
         <Outlet />
       </main>
       <Footer />
