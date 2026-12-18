@@ -47,3 +47,15 @@
 .contest-map-control:disabled {
   color: #697582;
 }
+
+.contest-map-island-label.leaflet-tooltip {
+  padding: 2px 5px;
+  border: 0;
+  background: #ecf5fa;
+  color: #164863;
+  font: 700 10px/1.4 var(--font-sans);
+}
+
+.contest-map-island-label.leaflet-tooltip-top::before {
+  border-top-color: #ecf5fa;
+}

@@ -108,7 +108,10 @@ function Listing({ deadlines = false }: { deadlines?: boolean }) {
 export default function RightSidebar() {
   const { lang, t } = useT();
   return (
-    <aside className="space-y-4">
+    <aside
+      aria-label={lang === 'vi' ? 'Khám phá cuộc thi' : 'Discover competitions'}
+      className="space-y-4"
+    >
       <Listing />
       <Listing deadlines />
       <section className="card overflow-hidden">

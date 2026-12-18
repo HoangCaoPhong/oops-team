@@ -197,12 +197,12 @@ export default function Home() {
 
       <a
         href="#contest-map"
-        className="mb-4 inline-flex min-h-9 items-center gap-2 rounded-lg border border-line px-3 text-sm text-sky-300 hover:bg-white/5 min-[1100px]:hidden"
+        className="mb-4 inline-flex min-h-9 items-center gap-2 rounded-lg border border-line px-3 text-sm text-sky-300 hover:bg-white/5 lg:hidden"
       >
         <MapPin size={16} aria-hidden="true" />
         {vi ? 'Bản đồ cuộc thi' : 'Competition map'}
       </a>
-      <div className="grid min-w-0 gap-6 lg:grid-cols-[220px_minmax(0,1fr)] min-[1100px]:grid-cols-[220px_minmax(0,1fr)_clamp(245px,22vw,290px)] xl:grid-cols-[240px_minmax(0,1fr)_290px]">
+      <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[clamp(185px,17vw,220px)_minmax(0,1fr)_clamp(245px,22vw,290px)] xl:grid-cols-[240px_minmax(0,1fr)_290px]">
         <div className="hidden lg:block">{controls}</div>
         <section
           aria-label={vi ? 'Kết quả tìm kiếm' : 'Search results'}
@@ -341,7 +341,7 @@ export default function Home() {
             </nav>
           )}
         </section>
-        <div className="min-w-0 lg:col-start-2 min-[1100px]:col-start-3">
+        <div className="min-w-0">
           <RightSidebar />
         </div>
       </div>

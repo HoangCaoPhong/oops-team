@@ -10,7 +10,17 @@ import './contest-map.css';
 
 const vietnam: [[number, number], [number, number]] = [
   [8.3, 102],
-  [23.5, 109.6],
+  [23.5, 114.5],
+];
+const overviewPadding = {
+  paddingTopLeft: [16, 20] as [number, number],
+  paddingBottomRight: [56, 34] as [number, number],
+  animate: false,
+};
+// Approximate label positions from Vietnam's offshore geographic names catalogue (TT 33/2024/TT-BTNMT).
+const archipelagos: { center: [number, number]; vi: string; en: string }[] = [
+  { center: [16.47, 112.23], vi: 'QĐ Hoàng Sa', en: 'Hoàng Sa Islands' },
+  { center: [8.81, 114.01], vi: 'QĐ Trường Sa', en: 'Trường Sa Islands' },
 ];
 type Focus = { location: ContestLocation | null };
 
@@ -48,7 +58,7 @@ export default function ContestMapViewport({
     let sizeObserver: ResizeObserver | undefined;
 
     async function initialize() {
-      const { map, geoJSON, tileLayer, marker, divIcon } =
+      const { map, geoJSON, tileLayer, circleMarker, marker, divIcon } =
         await import('leaflet');
       if (cancelled || !element) return;
       const view = map(element, {
@@ -60,7 +70,7 @@ export default function ContestMapViewport({
         zoomSnap: 0.25,
       });
       instance = view;
-      view.fitBounds(vietnam, { padding: [18, 18], animate: false });
+      view.fitBounds(vietnam, overviewPadding);
       const pane = view.createPane('overview');
       pane.style.zIndex = '180';
       geoJSON(geography as FeatureCollection, {
@@ -96,6 +106,24 @@ export default function ContestMapViewport({
           .on('load', () =>
             setTileStatus(receivedTiles ? 'ready' : 'unavailable'),
           )
+          .addTo(view);
+      }
+
+      for (const island of archipelagos) {
+        circleMarker(island.center, {
+          radius: 3,
+          weight: 1,
+          color: '#fff',
+          fillColor: '#205b75',
+          fillOpacity: 1,
+          interactive: false,
+        })
+          .bindTooltip(island[lang], {
+            permanent: true,
+            direction: 'top',
+            offset: [0, -5],
+            className: 'contest-map-island-label',
+          })
           .addTo(view);
       }
 
@@ -164,7 +192,7 @@ export default function ContestMapViewport({
     if (!map) return;
     const location = focus.location;
     if (!location) {
-      map.fitBounds(vietnam, { padding: [18, 18], animate: false });
+      map.fitBounds(vietnam, overviewPadding);
       return;
     }
     map.setView(location.center, 12, { animate: false });

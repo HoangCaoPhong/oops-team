@@ -12,7 +12,7 @@ try {
     logLevel: 'error',
   });
   const baseURL = 'http://127.0.0.1:' + web.httpServer.address().port;
-  for (const width of [320, 390, 768, 1024, 1440]) {
+  for (const width of [320, 390, 768, 1024, 1216, 1440]) {
     const context = await browser.newContext({
       baseURL,
       viewport: { width, height: 900 },
@@ -57,6 +57,22 @@ try {
     await page.locator('#comp-ht-test-1').waitFor();
     assert.equal(await cards.count(), 10);
     await fit('Home');
+    if (width >= 1024) {
+      const [search, filters, results, sidebar] = await Promise.all([
+        page.getByRole('search').first().boundingBox(),
+        page.getByRole('complementary', { name: 'Bộ lọc' }).boundingBox(),
+        page.getByRole('region', { name: 'Kết quả tìm kiếm' }).boundingBox(),
+        page
+          .getByRole('complementary', { name: 'Khám phá cuộc thi' })
+          .boundingBox(),
+      ]);
+      assert(search && filters && results && sidebar);
+      assert(filters.x + filters.width <= results.x);
+      assert(results.x + results.width <= sidebar.x);
+      assert(Math.abs(filters.y - results.y) <= 1);
+      assert(Math.abs(results.y - sidebar.y) <= 1);
+      assert(search.y + search.height <= sidebar.y);
+    }
     await page.getByRole('link', { name: 'Trang sau' }).click();
     await page.waitForURL('**/?page=2');
     assert.equal(await cards.count(), 2);
@@ -109,7 +125,7 @@ try {
       await page.getByRole('heading', { name: '⏰ Sắp hết hạn' }).count(),
       1,
     );
-    if (width < 1100) {
+    if (width < 1024) {
       await page
         .getByRole('link', { name: 'Bản đồ cuộc thi', exact: true })
         .click();
@@ -127,6 +143,21 @@ try {
       .waitFor();
     const overviewZoom = Number(await mapCanvas.getAttribute('data-zoom'));
     assert(overviewZoom > 0 && overviewZoom < 12);
+    const checkIslandLabels = async () => {
+      const bounds = await mapCanvas.boundingBox();
+      assert(bounds);
+      for (const name of ['QĐ Hoàng Sa', 'QĐ Trường Sa']) {
+        const label = mapCanvas.getByText(name, { exact: true });
+        await label.waitFor();
+        const box = await label.boundingBox();
+        assert(box && box.x >= bounds.x);
+        assert(box.x + box.width <= bounds.x + bounds.width);
+        assert(
+          box.y >= bounds.y && box.y + box.height <= bounds.y + bounds.height,
+        );
+      }
+    };
+    await checkIslandLabels();
     await mapInput.fill('HN');
     await mapInput.press('Enter');
     await competitionMap.getByRole('heading', { name: 'Hà Nội' }).waitFor();
@@ -142,6 +173,7 @@ try {
     await mapCanvas
       .and(page.locator(`[data-zoom="${overviewZoom}"]`))
       .waitFor();
+    await checkIslandLabels();
     await mapCanvas
       .locator('[aria-label="TP. Hồ Chí Minh · 1 cuộc thi"]')
       .click();
