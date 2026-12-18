@@ -85,14 +85,21 @@ function waitMs({ calls, clock, cooldownUntil }, subject) {
   );
 }
 
-// A delayed settlement ACK proves nothing. Observe a fresh committed snapshot
-// without advancing the stored clock, reserving a slot or releasing a ticket.
 export async function settlementStatus(store, ticket, subject) {
-  if (!count(ticket) || !ticket || !validSubject(subject))
-    throw new Error('Invalid quota lookup');
+  if (!count(ticket) || !ticket) throw new Error('Invalid quota lookup');
+  return readLimit(store, subject, ticket);
+}
+
+// A refusal has no ticket. Never reserve again to refresh its delay.
+export const refusalStatus = (store, subject) => readLimit(store, subject);
+
+// Observe a committed snapshot without changing the clock, history or pending ticket.
+async function readLimit(store, subject, ticket) {
+  if (!validSubject(subject)) throw new Error('Invalid quota lookup');
   let status;
   await transact(store, (current, original) => {
-    if (current.sequence < ticket) throw new Error('Stale quota snapshot');
+    if (ticket !== undefined && current.sequence < ticket)
+      throw new Error('Stale quota snapshot');
     const cooldownMs = waitMs(current, subject);
     if (current.exhausted) status = { note: 'quota-exhausted' };
     // A newer pending ticket cannot erase this subject's committed limit.

@@ -140,18 +140,30 @@ export function watchAnswer(
   );
 }
 
+// After navigation the validated server clock can be reconstructed without
+// storing the response, the search or any listing in browser history.
+export function refreshedSummary(
+  input: SearchInput,
+  note: string,
+  origin?: number,
+  tick = performance.now(),
+) {
+  const now = origin === undefined ? Date.now() : origin + tick;
+  return localSummary(input, note, today(now), now);
+}
+
 export function watchLocalSummary(
   input: SearchInput,
   note: string,
   signal: AbortSignal,
   publish: (view: AiOverview) => void,
+  origin?: number,
 ) {
-  // There is no server timestamp on a transport failure or in the portable demo.
   return watchCutoffs(
     input,
     signal,
-    () => Date.now(),
-    (_, day) => localSummary(input, note, day),
+    (tick) => (origin === undefined ? Date.now() : origin + tick),
+    (tick) => refreshedSummary(input, note, origin, tick),
     publish,
   );
 }

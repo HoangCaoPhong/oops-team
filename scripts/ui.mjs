@@ -546,6 +546,7 @@ async function overviewStates(ctx) {
     assert.deepEqual(requests, [query, query]);
     await page.unroute(api, limited);
   }
+  await overviewHistory(page);
   await page.goto('/?q=qxzxzz');
   await page.getByText('Không có cuộc thi nào khớp.').waitFor();
   assert.equal(await page.locator('#overview-body').count(), 0);
@@ -555,6 +556,91 @@ async function overviewStates(ctx) {
     ctx.pages()[0].viewportSize().width,
     'summary 429/503, Back and reload cooldowns, slow timeout, retry, held Enter, forged text, invalid IDs, sources, empty',
   );
+}
+
+async function overviewHistory(page) {
+  const panel = page.locator(overview);
+  const retry = button(page, 'Thử lại');
+  const input = page.locator('input[name="q"]');
+  const api = '**/api/ai-overview';
+  let posts, started, seconds;
+  const respond = (route) => {
+    posts++;
+    return route.fulfill({
+      headers: seconds ? { 'Retry-After': String(seconds) } : {},
+      json: {
+        source: 'mock',
+        note: seconds ? 'rate-limited' : 'rules',
+        picks: [],
+        serverStartedAt: started,
+      },
+    });
+  };
+  await page.route(api, respond);
+  async function open(q, time, wait, skew = 0) {
+    started = Date.parse(time + '+07:00');
+    posts = 0;
+    seconds = wait;
+    await page.clock.setSystemTime(new Date(started + skew));
+    await page.goto('/?' + new URLSearchParams({ q }));
+    await panel.waitFor();
+    assert.equal(posts, 1);
+  }
+
+  // A clock rollback must not resurrect an expired hint on manual remount.
+  for (const query of ['Diamond', 'Marketing']) {
+    await open(query, '2026-12-19T12:00:00', 30);
+    await page.clock.fastForward(5000);
+    await page.clock.setSystemTime(new Date(started - 55000));
+    await page.clock.fastForward(23000);
+    assert.equal(await retry.count(), 0);
+    await page.clock.fastForward(2000);
+    await retry.waitFor();
+    if (query === 'Diamond') await retry.click();
+    else await input.press('Enter');
+    await panel.waitFor();
+    assert.equal(posts, 2);
+  }
+
+  // Animayo expires at 06:59 VN. The device is two minutes fast.
+  await open('Animayo', '2027-01-01T06:58:00', 180, 120000);
+  await page.locator('footer a[href="/projects"]').click();
+  await page.waitForURL('**/projects');
+  await page.clock.fastForward(10000);
+  await page.goBack();
+  await panel.waitFor();
+  assert.doesNotMatch(await panel.innerText(), /Đã đóng dự thi/);
+  await page.reload();
+  await panel.waitFor();
+  assert.doesNotMatch(await panel.innerText(), /Đã đóng dự thi/);
+  await page.clock.fastForward(50000);
+  await panel
+    .getByText(/Đã đóng dự thi/)
+    .first()
+    .waitFor();
+  assert.equal(posts, 1);
+
+  await open('cuộc thi', '2026-12-19T12:00:00', 180);
+  await page.getByRole('link', { name: 'Trang sau' }).click();
+  await page.waitForURL('**&page=2');
+  const router = () =>
+    page.evaluate(() => {
+      const { idx, key, usr } = globalThis.history.state;
+      return { idx, key, usr };
+    });
+  const entry = await router();
+  await page.reload();
+  await panel.waitFor();
+  assert.deepEqual(await router(), entry);
+  assert.equal(posts, 1);
+
+  await open('đang mở', '2026-12-30T23:59:50', 0);
+  assert.match(await panel.innerText(), /Trong 5 kết quả có nguồn, có 5/);
+  await page.clock.fastForward(11000);
+  await panel.getByText(/Trong 4 kết quả có nguồn, có 4/).waitFor();
+  assert.equal(await page.locator('[id^="comp-"]').count(), 4);
+  assert.equal(posts, 1);
+  await page.unroute(api, respond);
 }
 
 async function recovery(page) {

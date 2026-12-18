@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import { retryDelayMs } from './retryAfter.mjs';
-import { reserve, settle, settlementStatus } from './summary-quota.mjs';
+import {
+  refusalStatus,
+  reserve,
+  settle,
+  settlementStatus,
+} from './summary-quota.mjs';
 
 const denied = { note: 'rules' };
 const busy = { note: 'rate-limited' };
@@ -64,7 +69,18 @@ async function dispatch(store, subject, eligible, flight, invoke) {
     if (!eligible()) return denied;
     return deadline.aborted ? timeout : busy;
   }
-  if (typeof ticket === 'object') return ticket;
+  if (typeof ticket === 'object') {
+    if (!ticket.cooldownMs || signal.aborted) return ticket;
+    // Even an admission refusal can arrive late. Refresh once per flight,
+    // retaining the confirmed denial if the read fails or stalls.
+    const check = AbortSignal.any([signal, AbortSignal.timeout(250)]);
+    const status = await untilAbort(refusalStatus(store, subject), check).catch(
+      () => null,
+    );
+    if (!status || check.aborted) return ticket;
+    if (status.note) return status;
+    return { note: ticket.note, cooldownMs: status.cooldownMs };
+  }
   if (!Number.isSafeInteger(ticket) || ticket < 1) return denied;
   let result = denied;
   try {

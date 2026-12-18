@@ -26,6 +26,7 @@ import { retryDelayMs } from '../../../server/retryAfter.mjs';
 import { ideaMiss, sourceHost } from '../../../server/mockOverview.mjs';
 import {
   localSummary,
+  refreshedSummary,
   watchAnswer,
   watchLocalSummary,
   type SearchInput,
@@ -38,7 +39,7 @@ const providerNames = {
   openai: 'OpenAI',
 };
 
-type Failure = { note: string; until?: number };
+type Failure = { note: string; until?: number; serverOrigin?: number };
 
 function hasCandidate(input: SearchInput, serverOrigin?: number) {
   const now =
@@ -71,9 +72,13 @@ function historyFailure(): Failure | undefined {
     !['rate-limited', 'timeout', 'offline', 'fallback'].includes(saved.note)
   )
     return;
-  const remaining = saved.until - Date.now();
-  if (Number.isFinite(saved.until) && remaining > 0)
-    return { note: saved.note, until: performance.now() + remaining };
+  if (!Number.isFinite(saved.until)) return;
+  const until = saved.until - performance.timeOrigin;
+  if (until <= performance.now()) return;
+  const serverOrigin = Number.isFinite(saved.serverOffset)
+    ? performance.timeOrigin + saved.serverOffset
+    : undefined;
+  return { note: saved.note, until, serverOrigin };
 }
 
 export default function AiOverviewPanel({
@@ -140,15 +145,16 @@ function Overview({
   onRetry: () => void;
 }) {
   const { t, lang } = useT();
-  const { search } = useLocation();
+  const { search, key } = useLocation();
   const navigation = useNavigationType();
   const vi = lang === 'vi';
   const [input] = useState(latest);
-  const [restore] = useState(navigation === 'POP');
-  const [initialCount] = useState(resultCount);
-  const [serverOrigin, setServerOrigin] = useState<number | undefined>(
-    undefined,
+  const [previous] = useState(() =>
+    navigation === 'POP' && typeof window !== 'undefined'
+      ? (failures.get(JSON.stringify(input)) ?? historyFailure())
+      : undefined,
   );
+  const [serverOrigin, setServerOrigin] = useState(previous?.serverOrigin);
   const [answer, setData] = useState<AiOverview | null>(() =>
     import.meta.env.VITE_ROUTER === 'memory'
       ? localSummary(input, 'rules')
@@ -167,42 +173,55 @@ function Overview({
     onRetry();
   }, [latest, onRetry, serverOrigin]);
 
+  // A page change can keep this panel mounted but create a new history
+  // entry. Copy only timing and the failure category. Preserve router state.
+  useEffect(() => {
+    const history = window.history;
+    if (
+      !history ||
+      retryState === 'idle' ||
+      (history.state?.key ?? 'default') !== key
+    )
+      return;
+    const state = { ...history.state };
+    if (retryState === 'waiting') {
+      const failure = failures.get(JSON.stringify(input));
+      if (failure?.until === undefined) return;
+      const { note, until, serverOrigin } = failure;
+      state.overviewRetry = {
+        note,
+        until: performance.timeOrigin + until,
+        serverOffset:
+          serverOrigin === undefined
+            ? undefined
+            : serverOrigin - performance.timeOrigin,
+      };
+    } else if (state.overviewRetry) delete state.overviewRetry;
+    else return;
+    try {
+      history.replaceState(state, '');
+    } catch {
+      // The in-memory timer still works when history writes are restricted.
+    }
+  }, [failures, input, key, retryState]);
+
   useEffect(() => {
     if (!input.ids.length) return;
     const payload = JSON.stringify(input);
-    const previous = restore
-      ? (failures.get(payload) ?? historyFailure())
-      : undefined;
-    const entry = window.history?.state?.key;
     let delay: number | undefined;
     let retryAt: number | undefined;
-    function remember(note: string) {
+    function remember(note: string, serverOrigin?: number) {
       let ms = delay ?? (note === 'rate-limited' ? 60_000 : undefined);
       if (retryAt !== undefined)
         ms = Math.max(0, Math.ceil(retryAt - performance.now()));
       if (note === 'quota-exhausted') ms = undefined;
       failures.set(payload, {
         note,
+        serverOrigin,
         until: ms === undefined ? undefined : performance.now() + ms,
       });
       if (failures.size > 12) failures.delete(failures.keys().next().value!);
       waitForRetry(ms);
-      // Preserve only an active cooldown on this history entry across reloads
-      // and unmounts. No query, response or provider credentials are stored.
-      const history = window.history;
-      if (ms && history && history.state?.key === entry) {
-        try {
-          history.replaceState(
-            {
-              ...history.state,
-              overviewRetry: { note, until: Date.now() + ms },
-            },
-            '',
-          );
-        } catch {
-          // Restricted history access still leaves the in-memory timer intact.
-        }
-      }
     }
     // A fetch timeout must not cancel the fallback's day watcher.
     const lifetime = new AbortController();
@@ -220,12 +239,13 @@ function Overview({
         else setRetryState('ready');
       }, step);
     }
-    function local(note: string) {
+    function local(note: string, origin?: number) {
       recheck.current = watchLocalSummary(
         input,
         note,
         lifetime.signal,
         setData,
+        origin,
       );
     }
     async function request() {
@@ -272,15 +292,18 @@ function Overview({
             lifetime.signal,
             setData,
           );
-          if (json.serverStartedAt !== undefined)
-            setServerOrigin(json.serverStartedAt - started);
+          const origin =
+            json.serverStartedAt === undefined
+              ? undefined
+              : json.serverStartedAt - started;
+          setServerOrigin(origin);
           if (
             note === 'quota-exhausted' ||
             note === 'rate-limited' ||
             note === 'fallback' ||
             note === 'timeout'
           ) {
-            remember(note);
+            remember(note, origin);
           } else failures.delete(payload);
         }
       } catch {
@@ -295,7 +318,8 @@ function Overview({
     if (import.meta.env.VITE_ROUTER === 'memory' || !canCheck(input)) {
       local(input.related ? 'no-match' : 'rules');
     } else if (previous) {
-      local(previous.note);
+      failures.set(payload, previous);
+      local(previous.note, previous.serverOrigin);
       if (previous.until !== undefined)
         waitForRetry(Math.max(0, previous.until - performance.now()));
     } else {
@@ -321,24 +345,26 @@ function Overview({
       clearTimeout(cooldown);
       controller.abort();
     };
-  }, [failures, input, restore]);
+  }, [failures, input, previous]);
 
   const { related } = latest;
   const changed = !input.ids.length || input.related !== related;
   const ai = !changed && answer?.source === 'ai';
-  // Clock-driven re-ranking must not replace a server-timed summary with
-  // a new selection made on the device clock. Its watcher expires picks.
-  const pinned = ai || (!changed && answer?.serverStartedAt !== undefined);
-  const selected = pinned ? input : latest;
-  const count = pinned ? initialCount : resultCount;
-  const { total } = selected;
+  // Reordering alone must not displace a server pick. A changed set of
+  // matches does need fresh counts, still evaluated on the server clock.
+  const { total, ids } = latest;
+  const count = resultCount;
+  const newMatches =
+    input.total !== total ||
+    ids.length !== input.ids.length ||
+    ids.some((id) => !input.ids.includes(id));
   const data =
-    changed ||
-    (!pinned &&
-      answer?.source === 'mock' &&
-      input !== latest &&
-      JSON.stringify(input) !== JSON.stringify(latest))
-      ? localSummary(latest, changed ? 'changed' : (answer?.note ?? 'rules'))
+    changed || (answer?.source === 'mock' && newMatches)
+      ? refreshedSummary(
+          latest,
+          changed ? 'changed' : (answer?.note ?? 'rules'),
+          serverOrigin,
+        )
       : answer;
   const title = !data
     ? t('aiThinking')
@@ -512,10 +538,10 @@ function Overview({
                 <p>
                   {vi ? 'Dữ liệu ngày ' : 'Data as of '}
                   {SNAPSHOT_DATE.split('-').reverse().join('/')}.
-                  {count > selected.ids.length &&
+                  {count > ids.length &&
                     (vi
-                      ? ` ${count} ${related ? 'ứng viên' : 'kết quả'} · ${total} có nguồn về thời hạn · ${selected.ids.length} được chọn.`
-                      : ` ${count} ${related ? 'candidates' : 'matches'} · ${total} with deadline sources · ${selected.ids.length} selected.`)}
+                      ? ` ${count} ${related ? 'ứng viên' : 'kết quả'} · ${total} có nguồn về thời hạn · ${ids.length} được chọn.`
+                      : ` ${count} ${related ? 'candidates' : 'matches'} · ${total} with deadline sources · ${ids.length} selected.`)}
                   {!!data.picks.length &&
                     (vi
                       ? ' Kiểm tra hạn và thể lệ tại nguồn.'

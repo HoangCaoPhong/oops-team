@@ -448,6 +448,47 @@ function mockDeadlines(t) {
   };
 }
 
+for (const [elapsed, remaining] of [
+  [1_000, '2'],
+  [4_000, '0'],
+]) {
+  test(`a delayed refusal ACK reports the remaining cooldown after ${elapsed}ms`, async (t) => {
+    const advance = mockDeadlines(t);
+    fetch.mock.mockImplementationOnce(
+      () =>
+        new Response(null, { status: 503, headers: { 'retry-after': '3' } }),
+    );
+    assert.equal((await post(idea)).headers.get('retry-after'), '3');
+    const ack = Promise.withResolvers();
+    const atomic = store.atomic.bind(store);
+    t.mock.method(store, 'atomic', async (update) => {
+      const value = await atomic(update);
+      await ack.promise;
+      return value;
+    });
+    const blocked = app.post(idea, 'bob');
+    await flush();
+    assert.equal(store.atomic.mock.callCount(), 1);
+    const committed = structuredClone(store.state);
+    advance(elapsed);
+    ack.resolve();
+    const response = await blocked;
+    assert.equal((await response.json()).note, 'rate-limited');
+    assert.equal(response.headers.get('retry-after'), remaining);
+    assert.deepEqual(store.state, committed);
+    assert.equal(fetch.mock.callCount(), 1);
+    if (elapsed < 3_000) {
+      assert.equal((await post(idea)).headers.get('retry-after'), remaining);
+      assert.equal(fetch.mock.callCount(), 1);
+      advance(3_000 - elapsed);
+    }
+    fetch.mock.mockImplementationOnce(() => reply({ index: 1 }));
+    assert.equal((await (await post(idea)).json()).source, 'ai');
+    assert.equal(fetch.mock.callCount(), 2);
+    assert.equal(store.state.sequence, 2);
+  });
+}
+
 for (const [status, elapsed, remaining] of [
   [503, 1_000, '2'],
   [503, 4_000, null],
