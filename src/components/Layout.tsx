@@ -1,4 +1,4 @@
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { FolderPlus, Menu, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Logo from './Logo';
@@ -14,6 +14,10 @@ export default function Layout() {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
   const menu = useRef<HTMLButtonElement>(null);
+  const firstLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (open) firstLink.current?.focus();
+  }, [open]);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const update = () => setScrolled(window.scrollY > 8);
@@ -71,11 +75,20 @@ export default function Layout() {
           </div>
           <nav
             id="site-nav"
+            onBlur={(e) => {
+              if (
+                e.relatedTarget &&
+                e.relatedTarget !== menu.current &&
+                !e.currentTarget.contains(e.relatedTarget)
+              )
+                setOpen(false);
+            }}
             onClick={() => setOpen(false)}
             aria-label={lang === 'vi' ? 'Điều hướng chính' : 'Main navigation'}
-            className={`absolute top-full left-0 w-full flex-col gap-3 bg-ink px-5 pb-5 text-sm text-white/70 ${open ? 'flex' : 'hidden'} lg:top-1/2 lg:left-1/2 lg:flex lg:w-auto lg:-translate-x-1/2 lg:-translate-y-1/2 lg:flex-row lg:gap-5 xl:gap-10 lg:bg-transparent lg:p-0`}
+            className={`absolute top-full left-0 max-h-[calc(100dvh-4rem)] w-full flex-col gap-3 overflow-y-auto bg-ink px-5 pt-1.5 pb-5 text-sm text-white/70 ${open ? 'flex' : 'hidden'} lg:static lg:flex lg:max-h-none lg:w-auto lg:flex-row lg:gap-5 lg:overflow-visible lg:bg-transparent lg:p-0 xl:absolute xl:top-1/2 xl:left-1/2 xl:-translate-x-1/2 xl:-translate-y-1/2 xl:gap-10`}
           >
             <Link
+              ref={firstLink}
               to="/"
               className="nav-item"
               aria-current={
@@ -114,6 +127,9 @@ export default function Layout() {
             >
               {t('activities')}
             </Link>
+            <NavLink to="/about" className="nav-item">
+              {t('aboutPage')}
+            </NavLink>
             <div className="flex gap-3 lg:hidden">
               {create}
               {langButton}
@@ -133,6 +149,7 @@ export default function Layout() {
             </a>
             <Link
               to="/me"
+              onClick={() => setOpen(false)}
               aria-label={t('myProfile')}
               title={t('myProfile')}
               className="rounded-full"

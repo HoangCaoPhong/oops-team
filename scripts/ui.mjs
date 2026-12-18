@@ -187,6 +187,41 @@ async function ideas(page) {
   assert.equal(await page.getByText('Gợi ý thử nghiệm').count(), 0);
 }
 
+async function about(page) {
+  await page.goto('/projects');
+  const menu = button(page, 'Menu');
+  const nav = page.locator('#site-nav');
+  const mobile = await menu.isVisible();
+  if (mobile) {
+    await menu.press('Enter');
+    await nav.locator('a:focus').waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    await menu.press('Enter');
+  }
+  await link(nav, 'Giới thiệu').press('Enter');
+  await page.waitForURL('**/about');
+  await page.locator('h1:focus').waitFor();
+  if (mobile) assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+  const team = page.getByRole('region', { name: 'Về chúng mình' });
+  assert.equal(await team.getByRole('listitem').count(), 3);
+  const project = page.getByRole('region', { name: 'Về dự án' });
+  assert.equal(await project.getByRole('link').count(), 3);
+  await check(page, 'about');
+  await link(project, 'So sánh các mùa thi').click();
+  await page.getByRole('button', { name: 'O-Rank', pressed: true }).waitFor();
+  await link(page.locator('footer'), 'Giới thiệu').click();
+  await page.waitForURL('**/about');
+  await page.reload();
+  if (mobile) await menu.click();
+  await button(page, 'Switch to English').click();
+  await page.getByRole('heading', { name: 'About Us' }).waitFor();
+  await page.getByRole('heading', { name: 'About the Project' }).waitFor();
+  await check(page, 'about English');
+  if (mobile) await menu.click();
+  await button(page, 'Chuyển sang tiếng Việt').click();
+}
+
 async function recovery(page) {
   const api = '**/api/ai-overview';
   const answer = {
@@ -302,12 +337,13 @@ try {
     await connections(page);
     await ideas(page);
     await contestRanking(page);
+    await about(page);
     await recovery(page);
     await ctx.close();
     console.log(
       'PASS',
       width,
-      'search, profile, social, contest ranking, response ordering, retry and storage recovery',
+      'search, profile, social, contest ranking, about, response ordering, retry and storage recovery',
     );
   }
   assert.deepEqual(errors, []);
