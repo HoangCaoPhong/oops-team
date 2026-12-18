@@ -48,4 +48,6 @@ Máy chủ đọc `HOST` và `PORT`. Chỉ đặt `TRUST_PROXY=1` sau proxy tin 
 
 Mặc định không gọi nhà cung cấp bên ngoài. Chế độ Anthropic tuỳ chọn yêu cầu `AI_PROVIDER=anthropic`, `AI_MODEL` và `ANTHROPIC_API_KEY` ở máy chủ. Dịch vụ này có thể tính phí. Không đặt khoá vào biến `VITE_*`. Dữ liệu hồ sơ lưu tại trình duyệt, không đưa vào ngữ cảnh AI.
 
+Bài test **Lộ trình cá nhân hóa** ở `/roadmap` có đề mẫu chuẩn Khoa học dữ liệu Intern. Đề, chấm điểm và gợi ý theo quy tắc chạy được khi chưa cấu hình AI. `AI_PROVIDER=ollama npm run dev` bật AI chọn đề và gợi ý bài thực hành, mặc định dùng model đã cài `qwen3:4b`. Đổi model bằng `ROADMAP_AI_MODEL`. CV PDF/TXT hoặc văn bản dán vào được đọc tại trình duyệt. Yêu cầu AI chỉ chứa nhóm kỹ năng và lựa chọn lộ trình.
+
 Danh mục lấy từ [Hustly](https://www.hustlyspace.com/) ngày 17/12/2026. Mẫu phân biệt hạn đăng ký với hạn nộp bài, bao gồm MIT $50K Vietnam và HIR Academic Writing Contest. Các mốc ngày không xác nhận giờ đóng đơn. Xem nguồn trước khi đăng ký.
