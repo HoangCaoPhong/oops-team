@@ -591,7 +591,7 @@ export default function Ratings({
                   ? 'Nhận xét người thi'
                   : 'Entrant reviews'
             }
-            className="flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 pb-2 sm:scroll-px-8 sm:px-8 [scrollbar-width:thin]"
+            className="relative flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 pb-2 sm:scroll-px-8 sm:px-8 [scrollbar-width:thin]"
           >
             {tab === 'experts'
               ? experts.map((r) => (
