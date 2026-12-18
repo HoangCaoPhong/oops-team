@@ -37,6 +37,7 @@ export interface State {
   posts: Post[];
   liked: string[];
   completedLessons: string[];
+  quizAnswers: Partial<Record<string, number[]>>;
 }
 
 const KEY = 'hustly-react-demo-v1';
@@ -60,6 +61,7 @@ const initial: State = {
   posts: seedPosts,
   liked: [],
   completedLessons: [],
+  quizAnswers: {},
 };
 
 const strings = (v: unknown): string[] =>
@@ -131,6 +133,12 @@ function hydrate(raw: string): State {
     )
       friends[handle] = value;
   }
+  const quizAnswers: State['quizAnswers'] = Object.fromEntries(
+    Object.entries(saved.quizAnswers ?? {}).filter(
+      (entry): entry is [string, number[]] =>
+        Array.isArray(entry[1]) && entry[1].every(Number.isInteger),
+    ),
+  );
   return {
     lang: saved.lang === 'en' ? 'en' : 'vi',
     me,
@@ -141,6 +149,7 @@ function hydrate(raw: string): State {
       posts.some((p: Post) => p.id === id),
     ),
     completedLessons: strings(saved.completedLessons),
+    quizAnswers,
   };
 }
 
@@ -220,6 +229,11 @@ function editResults(change: (list: MyAchievement[]) => MyAchievement[]) {
 
 export const actions = {
   setLang: (lang: Lang) => setState((s) => ({ ...s, lang })),
+  saveQuizAnswers: (id: string, answers: number[]) =>
+    setState((s) => ({
+      ...s,
+      quizAnswers: { ...s.quizAnswers, [id]: answers },
+    })),
   setLessonComplete: (id: string, complete: boolean) =>
     setState((s) => ({
       ...s,

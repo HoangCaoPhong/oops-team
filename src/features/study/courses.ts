@@ -8,8 +8,11 @@ type Lesson = {
   practice: Copy;
 };
 
+export type CourseId =
+  'pitching' | 'presentation' | 'ci-cd' | 'deploy' | 'mvp' | 'judge-qa';
+
 export type Course = {
-  id: string;
+  id: CourseId;
   topic: 'pitch' | 'build' | 'product';
   title: Copy;
   summary: Copy;

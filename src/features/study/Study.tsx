@@ -33,6 +33,7 @@ const filters = ['all', 'pitch', 'build', 'product', 'started'] as const;
 export default function Study() {
   const lang = useStore((s) => s.lang);
   const completed = useStore((s) => s.completedLessons);
+  const quizAnswers = useStore((s) => s.quizAnswers);
   const vi = lang === 'vi';
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
@@ -57,8 +58,9 @@ export default function Study() {
       done: course.lessons.filter((lesson) =>
         completed.includes(lessonKey(course.id, lesson.id)),
       ).length,
+      quizDone: Boolean(quizAnswers[course.id]?.length),
     }))
-    .filter(({ course, done }) => {
+    .filter(({ course, done, quizDone }) => {
       const copy = [
         course.title[lang],
         course.summary[lang],
@@ -71,7 +73,7 @@ export default function Study() {
         terms.every((term) => matches.includes(term)) &&
         (filter === 'all' ||
           filter === course.topic ||
-          (filter === 'started' && done > 0))
+          (filter === 'started' && (done > 0 || quizDone)))
       );
     });
 
@@ -164,8 +166,8 @@ export default function Study() {
             <p>
               {filter === 'started' && !query.trim()
                 ? vi
-                  ? 'Hoàn thành một bài để theo dõi khóa học tại đây.'
-                  : 'Complete a lesson to track the course here.'
+                  ? 'Hoàn thành một bài học hoặc nộp bài test để xem tiến độ tại đây.'
+                  : 'Complete a lesson or submit a quiz to see your progress here.'
                 : vi
                   ? 'Không tìm thấy khóa học phù hợp.'
                   : 'No matching courses.'}
@@ -180,7 +182,7 @@ export default function Study() {
           </div>
         ) : (
           <div className="study-grid">
-            {visible.map(({ course, done }) => {
+            {visible.map(({ course, done, quizDone }) => {
               const Icon = icons[course.id];
               const total = course.lessons.length;
               const minutes = course.lessons.reduce(
@@ -203,7 +205,7 @@ export default function Study() {
                   <div className="study-card-meta">
                     <span>
                       <BookOpen size={15} aria-hidden="true" /> {total}{' '}
-                      {vi ? 'bài' : 'lessons'}
+                      {vi ? 'bài + test' : 'lessons + quiz'}
                     </span>
                     <span>
                       <Clock size={15} aria-hidden="true" /> {minutes}{' '}
@@ -215,10 +217,12 @@ export default function Study() {
                       aria-hidden="true"
                     />
                   </div>
-                  {done > 0 && (
+                  {(done > 0 || quizDone) && (
                     <p className="study-card-progress">
                       {done}/{total}{' '}
                       {vi ? 'bài đã hoàn thành' : 'lessons complete'}
+                      {quizDone &&
+                        (vi ? ' · Đã nộp test' : ' · Quiz submitted')}
                     </p>
                   )}
                 </article>
