@@ -53,7 +53,8 @@ export interface Achievement {
   title: string;
   tier: Tier;
   result: Result;
-  year: number;
+  /** Older profiles may have evidence without a declared year. */
+  year?: number | null;
   /** Demo approval only. The app never uploads proof files. */
   verified: boolean;
 }
@@ -62,6 +63,7 @@ export function achievementPoints(a: Achievement): number {
   if (
     !a.verified ||
     (!a.title?.trim() && !byId.has(a.competitionId?.trim() ?? '')) ||
+    a.year == null ||
     !Number.isInteger(a.year) ||
     a.year > currentYear() ||
     a.year < 2015
@@ -79,46 +81,62 @@ function resultTitle(title: string) {
     .trim()
     .toLowerCase()
     .replace(/\s+/g, ' ')
-    .replace(/\b((?:19|20)\d{2})\s*[-‐‑‒–—−]\s*((?:19|20)\d{2})\b/g, '$1-$2')
-    .replace(/\s*([@-])\s*/g, '$1');
+    .replace(/\b((?:19|20)\d{2})\s*[\p{Pd}−]\s*((?:19|20)\d{2})\b/gu, '$1-$2')
+    .replace(/\s*@\s*/g, '@');
+}
+
+// Only relax separators beside a quoted catalog title. Keep A-B and A - B distinct.
+function catalogSeparators(title: string) {
+  return title
+    .replace(/([”"])\s*[\p{Pd}−]\s*/gu, '$1 - ')
+    .replace(/\s*[\p{Pd}−]\s*([“"])/gu, ' - $1');
 }
 
 export function achievementKey(
   a: Pick<Achievement, 'year' | 'title' | 'competitionId'>,
   profile: readonly Achievement[] = [],
+  purpose: 'credit' | 'submission' = 'credit',
 ) {
+  if (a.year == null) return null;
   const id = a.competitionId?.trim();
   if (id) return `${a.year}/id/${id}`;
-  const name = resultTitle(a.title ?? '');
-  if (!name) return null;
+  const original = resultTitle(a.title ?? '');
+  if (!original) return null;
+  const name = catalogSeparators(original);
   // Only a full catalog title may repeat the declared year as a suffix.
-  const matches = [...byId.values()].filter((c) => {
-    const title = resultTitle(c.title);
+  const matches: string[] = [];
+  let catalogName = name;
+  for (const c of byId.values()) {
+    const title = catalogSeparators(resultTitle(c.title));
     const years = title.match(/\b(?:19|20)\d{2}\b/g);
-    if (years) return name === title && years.includes(String(a.year));
-    return name === title || name === `${title} ${a.year}`;
-  });
-  if (matches.length > 1) return null;
-  if (!matches.length) return `${a.year}/name/${name}`;
-  // A retired ID in this profile can still contradict a unique live match.
-  const match = matches[0];
-  const title = resultTitle(match.title);
-  for (const row of profile) {
-    if (!row.verified) continue;
-    const prior = row.competitionId?.trim();
-    if (!prior || prior === match.id || row.year !== a.year) continue;
-    const saved = resultTitle(row.title ?? '');
-    if (saved === name || saved === title || saved === `${title} ${a.year}`)
-      return null;
+    if (years && !years.includes(String(a.year))) continue;
+    if (!years && name === `${title} ${a.year}`) catalogName = title;
+    else if (name !== title) continue;
+    matches.push(c.id);
   }
-  return `${a.year}/id/${match.id}`;
+  if (!matches.length) return `${a.year}/name/${original}`;
+  // A retired ID in this profile can still contradict a unique live match.
+  const ambiguous =
+    matches.length > 1 ||
+    profile.some((row) => {
+      const prior = row.competitionId?.trim();
+      if (
+        !row.verified ||
+        !prior ||
+        prior === matches[0] ||
+        row.year !== a.year
+      )
+        return false;
+      const saved = catalogSeparators(resultTitle(row.title ?? ''));
+      return saved === catalogName || saved === `${catalogName} ${a.year}`;
+    });
+  if (!ambiguous) return `${a.year}/id/${matches[0]}`;
+  // Block a new manual alias without assigning any old proof to a guessed ID.
+  return purpose === 'submission' ? `${a.year}/manual/${catalogName}` : null;
 }
 
-// Ambiguous legacy evidence stays separate. New manual submissions still need a unique name and year.
 export function submissionKey(a: Achievement, profile: readonly Achievement[]) {
-  return (
-    achievementKey(a, profile) ?? `${a.year}/manual/${resultTitle(a.title)}`
-  );
+  return achievementKey(a, profile, 'submission');
 }
 
 // Preserve old records but credit only the best verified result for a competition in a given year.

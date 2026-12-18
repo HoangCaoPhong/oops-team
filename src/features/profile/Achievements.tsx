@@ -253,7 +253,8 @@ export default function Achievements({
                   )}
                 </h2>
                 <p className="mt-1.5 text-sm text-white/70">
-                  {vi ? RESULT_VI[a.result] : a.result} · {a.year} ·{' '}
+                  {vi ? RESULT_VI[a.result] : a.result} ·{' '}
+                  {a.year ?? (vi ? 'Chưa rõ năm' : 'Year unknown')} ·{' '}
                   <TierBadge tier={a.tier} />
                 </p>
               </div>
@@ -301,6 +302,7 @@ export default function Achievements({
             )}
             {mine &&
               !a.verified &&
+              a.year != null &&
               (!mine.proofName ? (
                 <ProofInput
                   onFile={(name) => actions.attachProof(mine.id, name)}

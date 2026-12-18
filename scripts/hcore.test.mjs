@@ -138,12 +138,14 @@ test('a manual HCORE winner neither hides linked evidence nor creates a public c
 const profile = (...achievements) => JSON.stringify({ me: { achievements } });
 function savedProfile(t) {
   let saved;
+  let writes = 0;
   const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
     value: {
       getItem: () => saved,
       setItem: (_key, value) => {
+        writes++;
         saved = value;
       },
     },
@@ -155,7 +157,9 @@ function savedProfile(t) {
   return {
     load: (...rows) => {
       saved = profile(...rows);
+      writes = 0;
     },
+    writes: () => writes,
     rows: () => JSON.parse(saved).me.achievements,
   };
 }
@@ -291,6 +295,83 @@ test('HCORE blocks new identical manual claims without coalescing ambiguous save
   }
 });
 
+test('HCORE blocks manual year aliases before and after approval with conflicting IDs', (t) => {
+  const saved = savedProfile(t);
+  for (const id of [
+    'hack-at-hustly',
+    'mit-50k-vietnam',
+    'blue-ocean-2027',
+    'ht-test-1',
+    'factorz-tai-xinh-bo-mach',
+  ]) {
+    const title = byId.get(id).title;
+    const plain = { ...manual, title };
+    const dated = { ...manual, title: title.replace('@', ' @ ') + ' 2026' };
+    const old = {
+      ...linked,
+      title,
+      id: 'one',
+      competitionId: 'old-1',
+      proofName: 'one.pdf',
+    };
+    const other = {
+      ...old,
+      id: 'two',
+      competitionId: 'old-2',
+      proofName: 'two.pdf',
+    };
+    const live = { ...old, competitionId: id };
+    for (const first of [plain, dated]) {
+      const second = first === plain ? dated : plain;
+      for (const pair of [
+        [old, other],
+        [other, old],
+        [live, other],
+        [other, live],
+      ]) {
+        saved.load(...pair);
+        assert.equal(actions.addResult(first), true, title);
+        assert.equal(personScore(saved.rows()), 120);
+        assert.equal(
+          actions.addResult(second),
+          false,
+          'pending ' + first.title,
+        );
+        const rowId = saved.rows().at(-1).id;
+        actions.attachProof(rowId, 'new.pdf');
+        actions.approveDemo(rowId);
+        assert.equal(personScore(saved.rows()), 220);
+        assert.equal(
+          actions.addResult(second),
+          false,
+          'approved ' + first.title,
+        );
+        assert.deepEqual(saved.rows().slice(0, 2), pair);
+        assert.equal(saved.rows().length, 3);
+        // Legacy manual evidence already on disk cannot be attributed to either ID.
+        assert.equal(personScore([...saved.rows(), second]), 320);
+      }
+    }
+  }
+});
+
+test('HCORE blocks both manual spellings when multiple catalog IDs have the same title', (t) => {
+  const saved = savedProfile(t);
+  const other = { ...byId.get(linked.competitionId), id: 'same-title' };
+  byId.set(other.id, other);
+  t.after(() => byId.delete(other.id));
+  const plain = { ...manual, title: linked.title };
+  for (const [first, second] of [
+    [plain, manual],
+    [manual, plain],
+  ]) {
+    saved.load(linked, { ...linked, competitionId: other.id }, first);
+    assert.equal(actions.addResult(second), false);
+    assert.equal(personScore(saved.rows()), 220);
+    assert.equal(actions.addResult({ ...second, year: 2025 }), true);
+  }
+});
+
 test('HCORE treats only spacing around the FactorZ hyphen as optional', (t) => {
   const saved = savedProfile(t);
   const competitionId = 'factorz-tai-xinh-bo-mach';
@@ -307,6 +388,117 @@ test('HCORE treats only spacing around the FactorZ hyphen as optional', (t) => {
     assert.equal(actions.addResult(second), false);
   }
   assert.equal(personScore([entry, { ...manual, title: 'FactorZ' }]), 130);
+  assert.equal(
+    personScore([entry, { ...manual, title: title.replace(' - ', ' ') }]),
+    130,
+  );
+});
+
+for (const competitionId of [
+  'factorz-tai-xinh-bo-mach',
+  'dao-canh-trai-dat-2026',
+]) {
+  test(`HCORE matches Unicode dash separators in either order for ${competitionId}`, (t) => {
+    const saved = savedProfile(t);
+    const title = byId.get(competitionId).title;
+    assert.ok(title.includes(' - '));
+    const entry = { ...linked, competitionId, title, tier: 'C' };
+    for (const dash of ['-', '‐', '‑', '‒', '–', '—', '―', '−', '﹣', '－']) {
+      for (const separator of [dash, ' ' + dash + ' ', '\u00a0' + dash]) {
+        const typed = {
+          ...manual,
+          title: title.replace(' - ', separator),
+          tier: 'C',
+        };
+        for (const [first, second] of [
+          [entry, typed],
+          [typed, entry],
+        ]) {
+          assert.equal(personScore([first, second]), 30, typed.title);
+          saved.load(first);
+          assert.equal(actions.addResult(second), false, typed.title);
+        }
+      }
+    }
+  });
+}
+
+test('HCORE preserves significant punctuation outside season and quoted title separators', (t) => {
+  const saved = savedProfile(t);
+  const names = [
+    'A-B Cup',
+    'A - B Cup',
+    'A–B Cup',
+    'C++ Cup',
+    'C# Cup',
+    '“A”-B Cup',
+    '“A” - B Cup',
+    'Local Cup',
+    'Local Cup 2026',
+  ];
+  saved.load();
+  for (const title of names)
+    assert.equal(actions.addResult({ ...manual, title }), true, title);
+  assert.equal(
+    personScore(names.map((title) => ({ ...manual, title }))),
+    names.length * 100,
+  );
+});
+
+test('HCORE rejects duplicates without rewriting a newer saved profile or losing undated proof', (t) => {
+  const saved = savedProfile(t);
+  const undated = {
+    ...linked,
+    id: 'legacy-0',
+    year: undefined,
+    proofName: 'old.pdf',
+  };
+  const valid = { ...linked, id: 'known', proofName: 'known.pdf' };
+  saved.load(undated, valid);
+  const original = saved.rows();
+  assert.equal(actions.addResult(manual), false);
+  assert.equal(saved.writes(), 0);
+  assert.equal(getState().me.achievements[0].proofName, 'old.pdf');
+  assert.equal(personScore(getState().me.achievements), 60);
+  assert.equal(actions.addResult(undated), false);
+  assert.equal(saved.writes(), 0);
+  assert.equal(actions.addResult({ ...manual, year: 2025 }), true);
+  assert.deepEqual(saved.rows().slice(0, 2), original);
+});
+
+test('HCORE keeps absent and null years through reload without approving or scoring them', async (t) => {
+  const saved = savedProfile(t);
+  const old = {
+    ...manual,
+    id: 'legacy-0',
+    year: undefined,
+    proofName: 'saved.pdf',
+  };
+  const pending = { ...old, id: 'pending', year: null, verified: false };
+  saved.load(old, pending);
+  actions.setLang('vi');
+  assert.equal(saved.rows().length, 2);
+  saved.load(...saved.rows().reverse());
+  actions.approveDemo(pending.id);
+  assert.equal(saved.writes(), 0);
+  const list = getState().me.achievements;
+  assert.deepEqual(list[0], pending);
+  assert.equal(Object.hasOwn(list[1], 'year'), false);
+  assert.equal(list[1].proofName, 'saved.pdf');
+  assert.equal(personScore(list), 0);
+  const { default: Achievements } = await vite.ssrLoadModule(
+    '/src/features/profile/Achievements.tsx',
+  );
+  const html = renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(Achievements, { list, editable: true }),
+    ),
+  );
+  assert.match(html, /saved\.pdf/);
+  assert.match(html, /Chưa rõ năm/);
+  assert.doesNotMatch(html, /Duyệt thử/);
 });
 
 test('HCORE retains unnamed legacy rows without assigning unsupported points', (t) => {

@@ -107,7 +107,7 @@ function hydrate(raw: string): State {
           (a.competitionId == null || typeof a.competitionId === 'string') &&
           ['A', 'B', 'C'].includes(a.tier) &&
           RESULTS.includes(a.result) &&
-          Number.isInteger(a.year),
+          (a.year == null || Number.isInteger(a.year)),
       )
       .map((a: MyAchievement) => ({
         ...a,
@@ -188,8 +188,9 @@ export function getState() {
 
 function setState(update: (s: State) => State) {
   // A background tab can be stale before its storage event is delivered.
-  state = update(memoryOnly ? state : load(state));
-  if (!memoryOnly) {
+  const latest = memoryOnly ? state : load(state);
+  state = update(latest);
+  if (!memoryOnly && state !== latest) {
     try {
       const serialized = JSON.stringify(state);
       localStorage.setItem(KEY, serialized);
@@ -221,10 +222,16 @@ export function useMemoryOnly() {
 }
 
 function editResults(change: (list: MyAchievement[]) => MyAchievement[]) {
-  setState((s) => ({
-    ...s,
-    me: { ...s.me, achievements: change(s.me.achievements) },
-  }));
+  setState((s) => {
+    const previous = s.me.achievements;
+    const achievements = change(previous);
+    if (
+      achievements.length === previous.length &&
+      achievements.every((a, i) => a === previous[i])
+    )
+      return s;
+    return { ...s, me: { ...s.me, achievements } };
+  });
 }
 
 export const actions = {
@@ -299,7 +306,9 @@ export const actions = {
     }),
   updateMe: (patch: Partial<Omit<MyProfile, 'achievements'>>) =>
     setState((s) => ({ ...s, me: { ...s.me, ...patch } })),
-  addResult: (result: Omit<MyAchievement, 'id' | 'verified'>) => {
+  addResult: (
+    result: Omit<MyAchievement, 'id' | 'verified'> & { year: number },
+  ) => {
     const row = { ...result, id: localId(), verified: false };
     editResults((list) => {
       if (
@@ -309,9 +318,10 @@ export const actions = {
         row.year < 2015
       )
         return list;
-      const next = [...list, row];
       const key = submissionKey(row, list);
-      return list.some((a) => submissionKey(a, list) === key) ? list : next;
+      return list.some((a) => submissionKey(a, list) === key)
+        ? list
+        : [...list, row];
     });
     return state.me.achievements.includes(row);
   },
@@ -324,6 +334,7 @@ export const actions = {
       list.map((a) =>
         a.id === id &&
         a.proofName &&
+        a.year != null &&
         a.year <= currentYear() &&
         (!a.competitionId || byId.has(a.competitionId))
           ? { ...a, verified: true }
