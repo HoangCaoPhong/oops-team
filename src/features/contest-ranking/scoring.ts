@@ -39,7 +39,8 @@ export type Assessment = {
   >;
   reviewed: boolean;
 };
-export type Rank = 'A' | 'B' | 'C';
+import type { Rank } from '../../lib/orank';
+export type { Rank };
 export type Rating = 1 | 2 | 3 | 4 | 5;
 
 function validIndicators(values: unknown, length: number) {

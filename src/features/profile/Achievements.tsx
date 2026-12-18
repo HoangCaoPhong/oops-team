@@ -12,15 +12,15 @@ import {
   RESULTS,
   RESULT_VI,
   RESULT_WEIGHT,
-  TIER_POINTS,
-  TIER_RULE,
+  RANK_POINTS,
+  contestRank,
   type Achievement,
   type Result,
-  type Tier,
-} from '../../lib/hcore';
+  type Rank,
+} from '../../lib/orank';
 import { useT } from '../../lib/i18n';
-import HcoreNotice from './HcoreNotice';
-import TierBadge from '../../components/TierBadge';
+import ORankNotice from './ORankNotice';
+import ORankChip from '../../components/ORankChip';
 
 function ProofInput({ onFile }: { onFile: (name: string) => void }) {
   const { lang } = useT();
@@ -85,7 +85,7 @@ function AddAchievement() {
     const success = actions.addResult({
       competitionId: comp?.id ?? null,
       title,
-      tier: comp ? TIER_RULE(comp) : (data.get('tier') as Tier),
+      tier: comp ? contestRank(comp).rank : (data.get('tier') as Rank),
       result: data.get('result') as Result,
       year: Number(data.get('year')),
     });
@@ -136,8 +136,8 @@ function AddAchievement() {
       </label>
       {comp ? (
         <p className="text-white/70 sm:col-span-2">
-          {vi ? 'Hạng theo quy tắc tạm thời' : 'Provisional tier'}{' '}
-          <TierBadge tier={TIER_RULE(comp)} />
+          {vi ? 'Hạng cuộc thi' : 'Competition rank'}{' '}
+          <ORankChip {...contestRank(comp)} vi={vi} />
         </p>
       ) : (
         <>
@@ -154,7 +154,7 @@ function AddAchievement() {
           </label>
           <label className="min-w-0 space-y-1">
             <span className="block text-white/75">
-              {vi ? 'Hạng tự khai' : 'Self-reported tier'}
+              {vi ? 'O-Rank tự khai' : 'Self-reported O-Rank'}
             </span>
             <select name="tier" defaultValue="C" className="input w-full">
               {['A', 'B', 'C'].map((x) => (
@@ -261,14 +261,14 @@ export default function Achievements({
                 <p className="mt-1.5 text-sm text-white/70">
                   {vi ? RESULT_VI[a.result] : a.result} ·{' '}
                   {year ?? (vi ? 'Chưa rõ năm' : 'Year unknown')} ·{' '}
-                  <TierBadge tier={a.tier} />
+                  <ORankChip rank={a.tier} vi={vi} />
                 </p>
               </div>
               <div className="text-right">
                 <p className="text-lg font-bold">+{points}</p>
                 {!!points && (
                   <p className="text-xs text-white/60">
-                    {TIER_POINTS[a.tier]} × {RESULT_WEIGHT[a.result]}
+                    {RANK_POINTS[a.tier]} × {RESULT_WEIGHT[a.result]}
                   </p>
                 )}
               </div>
@@ -332,7 +332,7 @@ export default function Achievements({
           </article>
         );
       })}
-      <HcoreNotice compact />
+      <ORankNotice compact />
     </div>
   );
 }

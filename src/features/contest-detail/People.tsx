@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck } from 'lucide-react';
 import Avatar from '../../components/Avatar';
-import TierBadge from '../../components/TierBadge';
+import ORankChip from '../../components/ORankChip';
 import { byId } from '../../data';
 import { peopleByHandle } from '../../data/people';
 import {
@@ -13,7 +13,7 @@ import {
   levelFor,
   RESULT_VI,
   type Achievement,
-} from '../../lib/hcore';
+} from '../../lib/orank';
 
 type Profile = {
   handle: string;
@@ -49,7 +49,7 @@ function Metrics({
       credited.filter((a) => TOP.has(a.result)).length,
       recent.filter((a) => TOP.has(a.result)).length,
     ],
-    [vi ? 'Điểm HCORE' : 'HCORE score', total, sumPoints(recent)],
+    [vi ? 'Điểm O-Rank' : 'O-Rank score', total, sumPoints(recent)],
   ] as const;
   const years = Array.from({ length: 5 }, (_, i) => year - 4 + i);
   const perYear = years.map((y) =>
@@ -107,7 +107,7 @@ function Metrics({
           ))}
         </div>
         <figcaption className="sr-only">
-          {vi ? 'Điểm HCORE theo năm: ' : 'HCORE points by year: '}
+          {vi ? 'Điểm O-Rank theo năm: ' : 'O-Rank points by year: '}
           {years.map((y, i) => `${y}: ${perYear[i]}`).join(', ')}
         </figcaption>
       </figure>
@@ -117,8 +117,8 @@ function Metrics({
           {vi ? level.nameVi : level.name}
         </span>
         {vi
-          ? '. Điểm tính theo hạng HCORE của cuộc thi nhân với mức giải.'
-          : '. Points weigh the competition HCORE tier by the result.'}
+          ? '. Điểm tính theo hạng O-Rank của cuộc thi nhân với mức giải.'
+          : '. Points weigh the competition O-Rank by the result.'}
       </p>
     </div>
   );
@@ -137,7 +137,7 @@ export default function People({
 }) {
   const people = new Map<string, Entry>();
   for (const p of [...peopleByHandle.values(), viewer]) {
-    // A higher manual award can win HCORE without establishing or hiding a contest link.
+    // A higher manual award can win O-Rank without establishing or hiding a contest link.
     const here = creditedResults(
       p.achievements.filter((a) => a.competitionId === competitionId),
     ).sort((a, b) => b.year - a.year);
@@ -299,7 +299,7 @@ export default function People({
                             <span className="text-white/90">{a.title}</span>
                           )}
                           <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-white/65">
-                            <TierBadge tier={a.tier} />
+                            <ORankChip rank={a.tier} vi={vi} />
                             {vi ? RESULT_VI[a.result] : a.result}
                             <span>{source}</span>
                           </span>

@@ -5,7 +5,7 @@ import {
   hasValidResultYear,
   RESULTS,
   type Achievement,
-} from './hcore';
+} from './orank';
 import { peopleByHandle, seedPosts, type Post } from '../data/people';
 import { byId } from '../data';
 

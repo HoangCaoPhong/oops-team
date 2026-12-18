@@ -7,7 +7,7 @@ import type {
   ParticipantReview,
   Rating,
 } from '../contest-ranking/scoring';
-import type { Result } from '../../lib/hcore';
+import type { Result } from '../../lib/orank';
 
 export type ExpertReview = {
   name: string;
