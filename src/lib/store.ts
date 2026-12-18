@@ -94,13 +94,14 @@ function hydrate(raw: string): State {
         (a: MyAchievement) =>
           a &&
           typeof a.title === 'string' &&
-          (a.competitionId === null || typeof a.competitionId === 'string') &&
+          (a.competitionId == null || typeof a.competitionId === 'string') &&
           ['A', 'B', 'C'].includes(a.tier) &&
           RESULTS.includes(a.result) &&
           Number.isInteger(a.year),
       )
       .map((a: MyAchievement, i: number) => ({
         ...a,
+        competitionId: a.competitionId?.trim() || null,
         id: typeof a.id === 'string' ? a.id : 'legacy-' + i,
         verified: a.verified === true,
         proofName: typeof a.proofName === 'string' ? a.proofName : undefined,
@@ -289,12 +290,13 @@ export const actions = {
     setState((s) => ({ ...s, me: { ...s.me, ...patch } })),
   addResult: (result: Omit<MyAchievement, 'id' | 'verified'>) => {
     const row = { ...result, id: localId(), verified: false };
+    const key = achievementKey(row);
     editResults((list) =>
       !row.title.trim() ||
       !Number.isInteger(row.year) ||
       row.year > currentYear() ||
       row.year < 2015 ||
-      list.some((a) => achievementKey(a) === achievementKey(row))
+      (key !== null && list.some((a) => achievementKey(a) === key))
         ? list
         : [...list, row],
     );

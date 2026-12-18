@@ -1,7 +1,6 @@
 /** Provisional HCORE tiers and scoring for this demo. */
 import type { Competition } from '../types';
 import { byId } from '../data';
-import { normalize } from './search';
 import { today } from '../../server/mockOverview.mjs';
 
 export type Tier = 'A' | 'B' | 'C';
@@ -72,21 +71,52 @@ export function achievementPoints(a: Achievement): number {
 
 export const currentYear = () => Number(today().slice(0, 4));
 
+// Search folding would conflate distinct titles such as C, C++ and C#.
+function resultTitle(title: string) {
+  return title
+    .normalize('NFC')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/\s*@\s*/g, '@');
+}
+
 export function achievementKey(
   a: Pick<Achievement, 'year' | 'title' | 'competitionId'>,
 ) {
-  const competition = a.competitionId && byId.get(a.competitionId);
-  const name = competition ? competition.title : a.title;
-  return a.year + '/' + (normalize(name) || name.toLowerCase().trim());
+  const id = a.competitionId?.trim();
+  if (id) return `${a.year}/id/${id}`;
+  const name = resultTitle(a.title);
+  if (!name) return null;
+  // Only a full catalog title may repeat the declared year as a suffix.
+  const matches = [...byId.values()].filter((c) => {
+    const title = resultTitle(c.title);
+    const years = title.match(/\b(?:19|20)\d{2}\b/g);
+    if (years) return name === title && years.includes(String(a.year));
+    return name === title || name === `${title} ${a.year}`;
+  });
+  if (matches.length > 1) return null;
+  return matches.length === 1
+    ? `${a.year}/id/${matches[0].id}`
+    : `${a.year}/name/${name}`;
 }
 
 // Preserve old records but credit only the best verified result for a competition in a given year.
 export function creditedResults(list: Achievement[]) {
-  const best = new Map<string, Achievement>();
+  const best = new Map<string | Achievement, Achievement>();
   for (const a of list) {
-    const key = achievementKey(a);
+    const points = achievementPoints(a);
+    if (!points) continue;
+    // Unresolved collisions stay separate, including two manual rows.
+    const key = achievementKey(a) ?? a;
     const prev = best.get(key);
-    if (achievementPoints(a) > (prev ? achievementPoints(prev) : 0))
+    const previousPoints = prev ? achievementPoints(prev) : 0;
+    if (
+      points > previousPoints ||
+      (points === previousPoints &&
+        a.competitionId?.trim() &&
+        !prev?.competitionId?.trim())
+    )
       best.set(key, a);
   }
   return [...best.values()];

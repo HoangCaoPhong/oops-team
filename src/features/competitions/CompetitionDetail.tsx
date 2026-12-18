@@ -41,10 +41,11 @@ export default function CompetitionDetail() {
     ...people,
     { name: me.name, handle: 'me', achievements: me.achievements },
   ];
+  // Only explicitly linked evidence belongs here, even if a manual result earns more HCORE.
   const alumni = participants.flatMap((p) =>
-    creditedResults(p.achievements)
-      .filter((a) => a.competitionId === c?.id)
-      .map((a) => ({ p, a })),
+    creditedResults(p.achievements.filter((a) => a.competitionId === id)).map(
+      (a) => ({ p, a }),
+    ),
   );
 
   const source = c?.sourceUrl;
