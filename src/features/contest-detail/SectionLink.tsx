@@ -3,12 +3,14 @@ import { Link, useLocation, type LinkProps } from 'react-router-dom';
 // A native hash jump adds a history entry without the dialog's return state.
 export default function SectionLink({
   hash,
+  onActivate,
   ...props
 }: Pick<
   LinkProps,
   'children' | 'className' | 'style' | 'title' | 'aria-label'
 > & {
   hash: string;
+  onActivate?: () => void;
 }) {
   const location = useLocation();
   return (
@@ -26,6 +28,7 @@ export default function SectionLink({
           event.altKey
         )
           return;
+        onActivate?.();
         const target = document.getElementById(hash.slice(1));
         target?.focus({ preventScroll: true });
         // App handles changed hashes. A repeated click still needs to scroll.

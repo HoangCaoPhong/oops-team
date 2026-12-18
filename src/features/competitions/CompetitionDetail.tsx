@@ -16,7 +16,7 @@ import { participantScore, scoreSeason } from '../contest-ranking/scoring';
 import { insights } from '../contest-detail/insights';
 import SectionLink from '../contest-detail/SectionLink';
 import ORankBadge from '../contest-detail/ORankBadge';
-import Ratings, { StarRow } from '../contest-detail/Ratings';
+import Ratings, { StarRow, type ReviewTab } from '../contest-detail/Ratings';
 import {
   formatRankPoints,
   readMine,
@@ -40,6 +40,7 @@ export default function CompetitionDetail() {
   const c = byId.get(id);
   const insight = c ? insights[c.id] : undefined;
   const [mine, setMine] = useState<MyReview | null>(() => readMine(id));
+  const [reviewTab, setReviewTab] = useState<ReviewTab>('participants');
 
   useLayoutEffect(() => {
     const dialog = page.current!;
@@ -102,6 +103,7 @@ export default function CompetitionDetail() {
               'Not assessed'
             ),
           href: '#ratings',
+          onActivate: () => setReviewTab('experts'),
         },
         {
           label: vi ? 'Người thi' : 'Entrants',
@@ -110,6 +112,7 @@ export default function CompetitionDetail() {
             ? `${entrants.count} đã xác minh`
             : `${entrants.count} verified`,
           href: '#ratings',
+          onActivate: () => setReviewTab('participants'),
         },
         {
           label: 'O-Rank',
@@ -306,6 +309,7 @@ export default function CompetitionDetail() {
                   {s.href ? (
                     <SectionLink
                       hash={s.href}
+                      onActivate={s.onActivate}
                       className="block rounded-lg hover:bg-white/5"
                     >
                       {inner}
@@ -418,6 +422,8 @@ export default function CompetitionDetail() {
 
           <Ratings
             c={c}
+            tab={reviewTab}
+            setTab={setReviewTab}
             insight={insight}
             expert={expert}
             vi={vi}

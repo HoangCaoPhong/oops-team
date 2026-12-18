@@ -189,7 +189,15 @@ async function ideas(page) {
 
 async function contestRankNavigation(page) {
   const ranking = '/leaderboard/contests?by=o-rank&q=hustly';
-  for (const target of ['.orank-crest', '.cd-stats a[href$="#o-rank"]']) {
+  for (const [target, source] of [
+    [page.locator('.orank-crest')],
+    [page.locator('.cd-stats a[href$="#o-rank"]')],
+    [page.locator('.cd-stats a').filter({ hasText: 'Chuyên gia' }), 'experts'],
+    [
+      page.locator('.cd-stats a').filter({ hasText: 'Người thi' }),
+      'participants',
+    ],
+  ]) {
     await page.goto(ranking);
     const origin = page.url();
     await page.locator('a[href="/c/hack-at-hustly"]').click();
@@ -203,9 +211,45 @@ async function contestRankNavigation(page) {
     );
     assert.match(await page.locator('#o-rank').innerText(), /91,25\/100/);
     const depth = await page.evaluate(() => globalThis.history.length);
-    await page.locator(target).press('Enter');
-    await page.waitForURL('**/c/hack-at-hustly#o-rank');
-    await page.locator('#o-rank:focus').waitFor();
+    await target.press('Enter');
+    const hash = source ? '#ratings' : '#o-rank';
+    await page.waitForURL('**/c/hack-at-hustly' + hash);
+    await page.locator(hash + ':focus').waitFor();
+    if (source) {
+      await page.waitForFunction(() => {
+        const title = globalThis.document.querySelector('#ratings-title');
+        const rect = title.getBoundingClientRect();
+        return title.contains(
+          globalThis.document.elementFromPoint(rect.x + 1, rect.y + 1),
+        );
+      });
+      const focusedTab = (id) =>
+        page.locator(
+          `#ratings [role="tab"][aria-controls="reviews-${id}"][aria-selected="true"]:focus`,
+        );
+      await page.keyboard.press('Tab');
+      assert.ok(
+        await focusedTab(source).evaluate((tab) => {
+          const rect = tab.getBoundingClientRect();
+          return tab.contains(
+            globalThis.document.elementFromPoint(
+              rect.x + rect.width / 2,
+              rect.y + rect.height / 2,
+            ),
+          );
+        }),
+        'Tab must land on the matching review source in the viewport',
+      );
+      await page.locator('#reviews-' + source).waitFor();
+      await page.keyboard.press('Shift+ArrowRight');
+      await focusedTab(source).waitFor();
+      await page.keyboard.press('ArrowRight');
+      await focusedTab(
+        source === 'experts' ? 'participants' : 'experts',
+      ).waitFor();
+      await page.keyboard.press('ArrowLeft');
+      await focusedTab(source).waitFor();
+    }
     await page.keyboard.press('Escape');
     await page.waitForURL(origin);
     assert.equal(await page.getByRole('searchbox').inputValue(), 'hustly');
@@ -220,7 +264,7 @@ async function contestRankNavigation(page) {
   await button(page, 'Đóng').click();
   await page.waitForURL(results);
   console.log(
-    'PASS O-Rank precision, demo label, anchor focus, Esc and search return',
+    'PASS O-Rank precision, demo label, both rating sources, Enter/Tab, arrows, Esc and search return',
     page.viewportSize().width,
   );
 }
