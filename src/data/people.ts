@@ -2,7 +2,7 @@
  * DEMO PROFILES — fictional people for the hackathon demo. None of these are real users,
  * and their achievements are made up to show how the ranking works.
  */
-import type { Achievement } from '../lib/hcore';
+import type { Achievement } from '../lib/orank';
 
 export interface Person {
   handle: string;
@@ -121,7 +121,7 @@ export const people: Person[] = [
       a(
         'factorz-tai-xinh-bo-mach',
         'Cuộc thi sáng tạo “Tái xinh bo mạch” - FactorZ',
-        'C',
+        'B',
         'Winner',
         2026,
       ),
@@ -204,7 +204,7 @@ export const people: Person[] = [
         'Winner',
         2025,
       ),
-      a('hack-at-hustly', 'HACK@HUSTLY', 'B', 'Participant', 2026, false),
+      a('hack-at-hustly', 'HACK@HUSTLY', 'A', 'Participant', 2026, false),
     ],
   },
   {

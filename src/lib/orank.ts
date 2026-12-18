@@ -1,23 +1,35 @@
-/** Provisional HCORE tiers and scoring for this demo. */
+/** O-Rank: one A/B/C rank per competition, and the points it gives a result. */
 import type { Competition } from '../types';
 import { byId } from '../data';
 import { today } from '../../server/mockOverview.mjs';
+import { insights } from '../features/contest-detail/insights';
+import { scoreSeason } from '../features/contest-ranking/scoring';
 
-export type Tier = 'A' | 'B' | 'C';
+export type Rank = 'A' | 'B' | 'C';
 
-export const HCORE_IS_PLACEHOLDER = true;
+export const ORANK_IS_PROVISIONAL = true;
 
-/** Placeholder tier rule: scope + size + prize. Replace once the criteria are agreed. */
-export function TIER_RULE(
+/** Stand-in for competitions the O-Rank rubric has not assessed yet. */
+export function provisionalRank(
   c: Pick<Competition, 'scope' | 'applicants' | 'topPrizeVnd'>,
-): Tier {
+): Rank {
   if (c.scope === 'international') return 'A';
   if ((c.applicants ?? 0) >= 100 || (c.topPrizeVnd ?? 0) >= 10_000_000)
     return 'B';
   return 'C';
 }
 
-export const TIER_POINTS: Record<Tier, number> = { A: 100, B: 60, C: 30 };
+/** The reviewed rubric rank wins; otherwise the provisional rule applies. */
+export function contestRank(
+  c: Pick<Competition, 'id' | 'scope' | 'applicants' | 'topPrizeVnd'>,
+): { rank: Rank; provisional: boolean } {
+  const rank = scoreSeason(insights[c.id]?.assessment)?.rank;
+  return rank
+    ? { rank, provisional: false }
+    : { rank: provisionalRank(c), provisional: true };
+}
+
+export const RANK_POINTS: Record<Rank, number> = { A: 100, B: 60, C: 30 };
 
 export const RESULTS = [
   'Winner',
@@ -53,7 +65,7 @@ export interface Achievement {
   /** id of a competition on hustly, or null for one outside hustly */
   competitionId: string | null;
   title: string;
-  tier: Tier;
+  tier: Rank;
   result: Result;
   /** Preserve legacy JSON verbatim. Only validated numeric years participate. */
   year?: unknown;
@@ -85,7 +97,7 @@ function canCredit(a: Achievement): a is DatedAchievement {
 }
 
 function awardPoints(a: Achievement) {
-  return Math.round(TIER_POINTS[a.tier] * RESULT_WEIGHT[a.result]);
+  return Math.round(RANK_POINTS[a.tier] * RESULT_WEIGHT[a.result]);
 }
 
 export function achievementPoints(a: Achievement): number {
@@ -221,8 +233,8 @@ export function levelFor(score: number): Level {
   return LEVELS.find((l) => score >= l.min) ?? LEVELS[LEVELS.length - 1];
 }
 
-export const TIER_COLOR: Record<Tier, string> = {
-  A: '#f472b6',
-  B: '#a78bfa',
-  C: '#60a5fa',
+export const RANK_COLOR: Record<Rank, string> = {
+  A: '#f5c451',
+  B: '#a9bdf5',
+  C: '#d99a6c',
 };

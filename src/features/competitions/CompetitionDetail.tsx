@@ -1,9 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Check, ChevronLeft, Link2, X } from 'lucide-react';
-import { TIER_RULE } from '../../lib/hcore';
+import { contestRank } from '../../lib/orank';
 import { useStore } from '../../lib/store';
-import TierBadge from '../../components/TierBadge';
 import { byId } from '../../data';
 import { fmtDate, leftLabel, statusAt, teamLabel } from '../../lib/format';
 import { filterLabel } from '../../lib/filters';
@@ -55,6 +54,7 @@ export default function CompetitionDetail() {
   }
 
   const expert = scoreSeason(insight?.assessment);
+  const orank = c ? contestRank(c) : null;
   const reviews = withMine(insight?.reviews ?? [], mine, me.name);
   const entrants = participantScore(reviews);
 
@@ -116,13 +116,13 @@ export default function CompetitionDetail() {
         },
         {
           label: 'O-Rank',
-          value: expert?.rank ?? '–',
+          value: orank?.rank ?? '–',
           sub:
             expert?.rank && expert.score != null
               ? `${formatRankPoints(expert.score, vi)}/100`
               : vi
-                ? 'Chưa xếp hạng'
-                : 'Unranked',
+                ? 'Tạm tính'
+                : 'Provisional',
           href: '#o-rank',
         },
         {
@@ -272,8 +272,9 @@ export default function CompetitionDetail() {
               </div>
               <ORankBadge
                 demo={!!insight}
-                rank={expert?.rank ?? null}
-                score={expert?.score ?? null}
+                rank={orank?.rank ?? null}
+                score={orank?.provisional ? null : (expert?.score ?? null)}
+                provisional={!!orank?.provisional}
                 vi={vi}
               />
             </div>
@@ -394,14 +395,6 @@ export default function CompetitionDetail() {
                     <dd className="min-w-0 text-right">{v}</dd>
                   </div>
                 ))}
-                <div className="flex items-center justify-between gap-4 py-2.5">
-                  <dt className="text-white/60">
-                    {vi ? 'Hạng HCORE' : 'HCORE tier'}
-                  </dt>
-                  <dd>
-                    <TierBadge tier={TIER_RULE(c)} />
-                  </dd>
-                </div>
               </dl>
               {source && copy === 'manual' && (
                 <label className="mt-3 block text-sm">

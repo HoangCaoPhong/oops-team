@@ -8,17 +8,20 @@ export default function ORankBadge({
   score,
   vi,
   demo,
+  provisional = false,
 }: {
   rank: Rank | null;
   score: number | null;
   vi: boolean;
   demo: boolean;
+  provisional?: boolean;
 }) {
   const color = rank ? RANK_COLOR[rank] : '#8b8f98';
   const points = score === null ? null : formatRankPoints(score, vi);
   const demoLabel = vi ? 'Minh họa' : 'Demo';
+  const pending = vi ? 'Tạm tính' : 'Provisional';
   const description = rank
-    ? `O-Rank ${rank}${points !== null ? `, ${points}/100` : ''}`
+    ? `O-Rank ${rank}${points !== null ? `, ${points}/100` : provisional ? `, ${pending.toLowerCase()}` : ''}`
     : vi
       ? 'O-Rank: chưa xếp hạng'
       : 'O-Rank: unranked';
@@ -43,9 +46,11 @@ export default function ORankBadge({
       <span className="text-[10px] leading-none text-white/60 tabular-nums">
         {rank && points !== null
           ? `${points}/100`
-          : vi
-            ? 'Chưa xếp'
-            : 'Unranked'}
+          : rank && provisional
+            ? pending
+            : vi
+              ? 'Chưa xếp'
+              : 'Unranked'}
       </span>
       {demo && (
         <span className="absolute top-full mt-1.5 whitespace-nowrap text-xs font-semibold text-amber-200">

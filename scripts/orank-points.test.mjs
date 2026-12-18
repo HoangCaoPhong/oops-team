@@ -15,11 +15,15 @@ const vite = await createServer({
 after(() => vite.close());
 const {
   achievementRowKeys,
+  contestRank,
   creditedResults,
   currentYear,
   personScore,
+  provisionalRank,
   submissionKey,
-} = await vite.ssrLoadModule('/src/lib/hcore.ts');
+} = await vite.ssrLoadModule('/src/lib/orank.ts');
+const { people } = await vite.ssrLoadModule('/src/data/people.ts');
+const { readFileSync, readdirSync } = await import('node:fs');
 const { byId } = await vite.ssrLoadModule('/src/data/index.ts');
 const { actions, getState } = await vite.ssrLoadModule('/src/lib/store.ts');
 const { rankRows, rankOf } = await vite.ssrLoadModule(
@@ -41,7 +45,7 @@ const manual = {
   tier: 'A',
 };
 
-test('HCORE credits only the highest approved result for a linked and a manually named season', () => {
+test('O-Rank credits only the highest approved result for a linked and a manually named season', () => {
   assert.equal(personScore([linked, manual]), 100);
   assert.deepEqual(creditedResults([manual, linked]), [manual]);
   assert.equal(personScore([linked, { ...manual, verified: false }]), 60);
@@ -50,7 +54,7 @@ test('HCORE credits only the highest approved result for a linked and a manually
   assert.equal(creditedResults([{ ...manual, tier: 'B' }, linked])[0], linked);
 });
 
-test('HCORE respects IDs, declared years and explicit seasons', () => {
+test('O-Rank respects IDs, declared years and explicit seasons', () => {
   assert.equal(personScore([linked, { ...linked, title: 'Old label' }]), 60);
   assert.equal(personScore([linked, { ...linked, year: 2025 }]), 120);
   assert.equal(personScore([linked, { ...manual, competitionId: '  ' }]), 100);
@@ -70,7 +74,7 @@ test('HCORE respects IDs, declared years and explicit seasons', () => {
   }
 });
 
-test('HCORE does not infer a link when the full title contradicts the declared year', () => {
+test('O-Rank does not infer a link when the full title contradicts the declared year', () => {
   for (const id of ['hir-writing-2026', 'acsl-2026-2027']) {
     const title = byId.get(id).title;
     const catalog = { ...linked, competitionId: id, title, year: 2025 };
@@ -86,7 +90,7 @@ test('HCORE does not infer a link when the full title contradicts the declared y
   }
 });
 
-test('HCORE never expands short aliases or erases meaningful characters', () => {
+test('O-Rank never expands short aliases or erases meaningful characters', () => {
   const mit = { ...linked, competitionId: 'mit-50k-vietnam' };
   const title = byId.get(mit.competitionId).title;
   assert.equal(personScore([mit, { ...manual, title }]), 100);
@@ -97,7 +101,7 @@ test('HCORE never expands short aliases or erases meaningful characters', () => 
   assert.equal(personScore(names.map((title) => ({ ...manual, title }))), 500);
 });
 
-test('HCORE does not attach a manual entry to one of several possible IDs', (t) => {
+test('O-Rank does not attach a manual entry to one of several possible IDs', (t) => {
   const second = { ...byId.get(linked.competitionId), id: 'same-title' };
   byId.set(second.id, second);
   t.after(() => byId.delete(second.id));
@@ -106,15 +110,15 @@ test('HCORE does not attach a manual entry to one of several possible IDs', (t) 
   assert.equal(personScore([manual, { ...manual, tier: 'B' }]), 160);
 });
 
-test('a manual HCORE winner neither hides linked evidence nor creates a public contest link', async (t) => {
+test('a manual O-Rank winner neither hides linked evidence nor creates a public contest link', async (t) => {
   const { peopleByHandle } = await vite.ssrLoadModule('/src/data/people.ts');
   const { default: Detail } = await vite.ssrLoadModule(
     '/src/features/competitions/CompetitionDetail.tsx',
   );
   const person = {
     ...peopleByHandle.get('quang.dev'),
-    name: 'HCORE QA',
-    handle: 'hcore-qa',
+    name: 'O-Rank QA',
+    handle: 'orank-qa',
     achievements: [manual, linked],
   };
   peopleByHandle.set(person.handle, person);
@@ -138,7 +142,7 @@ test('a manual HCORE winner neither hides linked evidence nor creates a public c
     assert.match(html, /id="o-rank"/);
     return html.split('<section id="people"')[1].split('</section>')[0];
   };
-  const profileLink = 'href="/u/hcore-qa?tab=achievements"';
+  const profileLink = 'href="/u/orank-qa?tab=achievements"';
   person.achievements = [linked];
   assert.ok(entrants().includes(profileLink), 'linked control');
   for (const rows of [
@@ -162,7 +166,7 @@ test('a manual HCORE winner neither hides linked evidence nor creates a public c
   ]) {
     person.achievements = rows;
     const html = entrants();
-    assert.doesNotMatch(html, /HCORE QA|hcore-qa/);
+    assert.doesNotMatch(html, /O-Rank QA|orank-qa/);
     assert.match(html, /Trưởng nhóm kỹ thuật/);
     assert.match(html, /href="\/u\/quang.dev\?tab=achievements"/);
     assert.doesNotMatch(
@@ -226,7 +230,7 @@ test('contest detail lists each linked season once for me without publishing pri
   );
 });
 
-test('recent HCORE keeps the same credit as all results when an old ID has two titles', () => {
+test('recent O-Rank keeps the same credit as all results when an old ID has two titles', () => {
   const year = currentYear();
   const live = { ...linked, year };
   const retired = { ...live, competitionId: 'retired' };
@@ -244,7 +248,7 @@ test('recent HCORE keeps the same credit as all results when an old ID has two t
         Number(m[1]),
       );
     };
-    return { counts: row('Results'), points: row('HCORE score') };
+    return { counts: row('Results'), points: row('O-Rank score') };
   };
 
   // The 15-point row keeps the title ambiguous even though Legacy Cup beats it.
@@ -293,7 +297,7 @@ function savedProfile(t) {
   };
 }
 
-test('HCORE blocks new copies both ways and retains existing rows across writes', (t) => {
+test('O-Rank blocks new copies both ways and retains existing rows across writes', (t) => {
   const saved = savedProfile(t);
   saved.load(linked);
   assert.equal(actions.addResult(manual), false);
@@ -318,7 +322,7 @@ test('HCORE blocks new copies both ways and retains existing rows across writes'
 });
 
 for (const id of ['acsl-2026-2027', 'diamond-challenge-2026-2027']) {
-  test(`HCORE matches only the full season of ${id} in either order`, (t) => {
+  test(`O-Rank matches only the full season of ${id} in either order`, (t) => {
     const saved = savedProfile(t);
     const title = byId.get(id).title;
     const entry = { ...manual, title, competitionId: id };
@@ -354,7 +358,7 @@ for (const id of ['acsl-2026-2027', 'diamond-challenge-2026-2027']) {
   });
 }
 
-test('HCORE preserves ambiguity when an ID survives only in the profile', (t) => {
+test('O-Rank preserves ambiguity when an ID survives only in the profile', (t) => {
   const retired = { ...linked, competitionId: 'retired' };
   const saved = savedProfile(t);
   for (const rows of [
@@ -398,7 +402,7 @@ test('HCORE preserves ambiguity when an ID survives only in the profile', (t) =>
   );
 });
 
-test('HCORE blocks new identical manual claims without coalescing ambiguous saved evidence', (t) => {
+test('O-Rank blocks new identical manual claims without coalescing ambiguous saved evidence', (t) => {
   const saved = savedProfile(t);
   const retired = { ...linked, competitionId: 'retired' };
   for (const pair of [
@@ -424,7 +428,7 @@ test('HCORE blocks new identical manual claims without coalescing ambiguous save
   }
 });
 
-test('HCORE blocks manual year aliases before and after approval with conflicting IDs', (t) => {
+test('O-Rank blocks manual year aliases before and after approval with conflicting IDs', (t) => {
   const saved = savedProfile(t);
   for (const id of [
     'hack-at-hustly',
@@ -484,7 +488,7 @@ test('HCORE blocks manual year aliases before and after approval with conflictin
   }
 });
 
-test('HCORE blocks both manual spellings when multiple catalog IDs have the same title', (t) => {
+test('O-Rank blocks both manual spellings when multiple catalog IDs have the same title', (t) => {
   const saved = savedProfile(t);
   const other = { ...byId.get(linked.competitionId), id: 'same-title' };
   byId.set(other.id, other);
@@ -501,7 +505,7 @@ test('HCORE blocks both manual spellings when multiple catalog IDs have the same
   }
 });
 
-test('HCORE treats only spacing around the FactorZ hyphen as optional', (t) => {
+test('O-Rank treats only spacing around the FactorZ hyphen as optional', (t) => {
   const saved = savedProfile(t);
   const competitionId = 'factorz-tai-xinh-bo-mach';
   const title = byId.get(competitionId).title;
@@ -527,7 +531,7 @@ for (const competitionId of [
   'factorz-tai-xinh-bo-mach',
   'dao-canh-trai-dat-2026',
 ]) {
-  test(`HCORE matches Unicode dash separators in either order for ${competitionId}`, (t) => {
+  test(`O-Rank matches Unicode dash separators in either order for ${competitionId}`, (t) => {
     const saved = savedProfile(t);
     const title = byId.get(competitionId).title;
     assert.ok(title.includes(' - '));
@@ -556,7 +560,7 @@ for (const [competitionId, tier, points] of [
   ['factorz-tai-xinh-bo-mach', 'C', 30],
   ['dao-canh-trai-dat-2026', 'A', 100],
 ]) {
-  test(`HCORE folds straight and curly quotes only for the full catalog title of ${competitionId}`, (t) => {
+  test(`O-Rank folds straight and curly quotes only for the full catalog title of ${competitionId}`, (t) => {
     const saved = savedProfile(t);
     const title = byId.get(competitionId).title;
     const entry = { ...linked, competitionId, title, tier };
@@ -608,7 +612,7 @@ for (const [competitionId, tier, points] of [
   });
 }
 
-test('HCORE preserves significant punctuation outside season and quoted title separators', (t) => {
+test('O-Rank preserves significant punctuation outside season and quoted title separators', (t) => {
   const saved = savedProfile(t);
   const names = [
     'A-B Cup',
@@ -634,7 +638,7 @@ test('HCORE preserves significant punctuation outside season and quoted title se
   );
 });
 
-test('HCORE rejects duplicates without rewriting a newer saved profile or losing undated proof', (t) => {
+test('O-Rank rejects duplicates without rewriting a newer saved profile or losing undated proof', (t) => {
   const saved = savedProfile(t);
   const undated = {
     ...linked,
@@ -668,7 +672,7 @@ async function renderAchievements(list, editable = true) {
   );
 }
 
-test('HCORE keeps absent and null years through reload without approving or scoring them', async (t) => {
+test('O-Rank keeps absent and null years through reload without approving or scoring them', async (t) => {
   const saved = savedProfile(t);
   const old = {
     ...manual,
@@ -694,7 +698,7 @@ test('HCORE keeps absent and null years through reload without approving or scor
   assert.doesNotMatch(html, /Duyệt thử/);
 });
 
-test('HCORE preserves malformed legacy years verbatim without credit, approval or duplicate matches', async (t) => {
+test('O-Rank preserves malformed legacy years verbatim without credit, approval or duplicate matches', async (t) => {
   const saved = savedProfile(t);
   const years = ['', 'bad', '2026', false, 2026.5, [2026], { toString: null }];
   const rows = years.flatMap((year, i) =>
@@ -770,7 +774,7 @@ test('public achievement keys follow distinct competition and evidence IDs when 
   }
 });
 
-test('HCORE retains unnamed legacy rows without assigning unsupported points', (t) => {
+test('O-Rank retains unnamed legacy rows without assigning unsupported points', (t) => {
   const blank = { ...manual, title: '  ', competitionId: undefined };
   const saved = savedProfile(t);
   saved.load(
@@ -788,7 +792,7 @@ test('HCORE retains unnamed legacy rows without assigning unsupported points', (
   assert.equal(personScore([{ ...linked, title: '' }]), 60);
 });
 
-test('HCORE repairs legacy IDs before proof, approval and removal in either order', (t) => {
+test('O-Rank repairs legacy IDs before proof, approval and removal in either order', (t) => {
   const saved = savedProfile(t);
   const original = { ...linked, id: 'legacy-0', verified: false };
   const missing = { ...manual, title: 'Local Cup', verified: false };
@@ -827,4 +831,39 @@ test('HCORE repairs legacy IDs before proof, approval and removal in either orde
   actions.removeResult(repaired);
   assert.equal(saved.rows().length, 2);
   assert.deepEqual(saved.rows()[0], original);
+});
+
+test('O-Rank uses the reviewed rubric rank and falls back to the provisional rule', () => {
+  // HACK@HUSTLY and FactorZ have demo rubric assessments that differ from the rule.
+  assert.deepEqual(contestRank(byId.get('hack-at-hustly')), {
+    rank: 'A',
+    provisional: false,
+  });
+  assert.equal(provisionalRank(byId.get('hack-at-hustly')), 'B');
+  assert.deepEqual(contestRank(byId.get('factorz-tai-xinh-bo-mach')), {
+    rank: 'B',
+    provisional: false,
+  });
+  assert.deepEqual(contestRank(byId.get('if-design-student-award-2027')), {
+    rank: 'A',
+    provisional: true,
+  });
+});
+
+test('sample results linked to a catalog contest carry that contest O-Rank', () => {
+  for (const person of people)
+    for (const a of person.achievements) {
+      const c = a.competitionId && byId.get(a.competitionId);
+      if (c)
+        assert.equal(a.tier, contestRank(c).rank, person.handle + ' ' + c.id);
+    }
+});
+
+test('the old HCORE name is gone from the source', () => {
+  const walk = (dir) =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(dir + '/' + e.name) : [dir + '/' + e.name],
+    );
+  for (const file of walk('src'))
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /hcore/i, file);
 });

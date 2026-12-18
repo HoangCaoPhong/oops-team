@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { peopleByHandle } from '../../data/people';
 import { actions, useStore } from '../../lib/store';
-import { creditedResults, personScore } from '../../lib/hcore';
+import { creditedResults, personScore } from '../../lib/orank';
 import { rankOf, rankRows } from './ranking';
 import { useT } from '../../lib/i18n';
 import Avatar from '../../components/Avatar';
@@ -58,7 +58,7 @@ export default function Profile() {
   ).length;
   const stats = [
     {
-      label: vi ? 'Điểm HCORE' : 'HCORE points',
+      label: vi ? 'Điểm O-Rank' : 'O-Rank points',
       value: score,
       href: '?tab=achievements',
     },
@@ -296,7 +296,7 @@ export default function Profile() {
           >
             <Trophy size={18} className="shrink-0 text-amber-300" />
             <span>
-              {vi ? 'Bảng xếp hạng HCORE' : 'HCORE leaderboard'}
+              {vi ? 'Bảng xếp hạng O-Rank' : 'O-Rank leaderboard'}
               <small className="mt-1 block text-white/65">
                 {vi ? 'Thang điểm thử nghiệm' : 'Provisional rules'}
               </small>

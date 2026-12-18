@@ -1,12 +1,8 @@
-import type { Rank, Rating } from '../contest-ranking/scoring';
+import type { Rating } from '../contest-ranking/scoring';
 import type { ReviewNote } from './insights';
 import type { Check, ProofKind, Verdict } from './verifyProof';
 
-export const RANK_COLOR: Record<Rank, string> = {
-  A: '#f5c451',
-  B: '#a9bdf5',
-  C: '#d99a6c',
-};
+export { RANK_COLOR } from '../../lib/orank';
 
 export function formatRankPoints(score: number, vi: boolean) {
   return score.toLocaleString(vi ? 'vi-VN' : 'en-US', {

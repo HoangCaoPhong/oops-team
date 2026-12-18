@@ -8,7 +8,7 @@ import { rankOf, rankRows } from './ranking';
 import { normalize } from '../../lib/search';
 import Avatar from '../../components/Avatar';
 import LevelBadge from './LevelBadge';
-import HcoreNotice from './HcoreNotice';
+import ORankNotice from './ORankNotice';
 
 export default function Leaderboard() {
   const { lang } = useT();
@@ -66,8 +66,8 @@ export default function Leaderboard() {
           </h1>
           <p className="mt-1 text-sm text-white/70">
             {vi
-              ? 'Xếp hạng chung theo điểm HCORE. Các hồ sơ mẫu là hư cấu.'
-              : 'Overall rank by HCORE points. Sample profiles are fictional.'}
+              ? 'Xếp hạng chung theo điểm O-Rank. Các hồ sơ mẫu là hư cấu.'
+              : 'Overall rank by O-Rank points. Sample profiles are fictional.'}
           </p>
         </div>
       </div>
@@ -112,7 +112,7 @@ export default function Leaderboard() {
           </p>
         </div>
       </div>
-      <HcoreNotice />
+      <ORankNotice />
       {!shown.length && (
         <div className="card space-y-3 p-6 text-center">
           <p>
@@ -165,7 +165,7 @@ export default function Leaderboard() {
                   r.name +
                   ' · ' +
                   r.score +
-                  ' HCORE'
+                  (vi ? ' điểm O-Rank' : ' O-Rank points')
                 }
                 className="flex min-h-11 items-center gap-4 text-right hover:text-sky-300"
               >
@@ -183,7 +183,7 @@ export default function Leaderboard() {
                 <div className="w-12 text-lg font-bold tabular-nums">
                   {r.score}
                   <span className="block text-[10px] leading-4 font-medium text-white/60">
-                    HCORE
+                    O-Rank
                   </span>
                 </div>
               </Link>
