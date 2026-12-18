@@ -46,7 +46,8 @@ test('O-Rank applies the weights, the five-star cap and the group floors', () =>
     seasons
       .filter(({ assessment }) => assessment)
       .map(({ assessment }) => scoreSeason(assessment).rank),
-    ['A', 'B', 'C'],
+    // Three fictional samples, then the demo panels for HT Test 1, HACK@HUSTLY and FactorZ.
+    ['A', 'B', 'C', 'C', 'A', 'B'],
   );
 });
 
