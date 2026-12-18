@@ -1,6 +1,6 @@
 {
   "snapshotDate": "2026-12-17",
-  "note": "Sample of public listings. Dates are calendar dates in Hanoi, not guaranteed cutoff times. Registration and article deadlines may differ.",
+  "note": "Eleven public Hustly listings and one test listing. Dates are calendar dates in Hanoi. Registration and submission deadlines may differ.",
   "competitions": [
     {
       "id": "ht-test-1",
@@ -25,7 +25,60 @@
       "description": "Abcdyz",
       "rounds": [],
       "prizes": [],
-      "buddy": true
+      "buddy": true,
+      "scope": "local",
+      "topPrizeVnd": null
+    },
+    {
+      "id": "hack-at-hustly",
+      "title": "HACK@HUSTLY",
+      "organizer": "hustly.space",
+      "hostType": "Student Organization",
+      "status": "Ongoing",
+      "location": "Hà Nội",
+      "startDate": "2026-11-29",
+      "endDate": "2026-12-20",
+      "deadline": "2026-12-13",
+      "type": "Hackathon",
+      "categories": [
+        "AI & Machine Learning",
+        "Software Development",
+        "Product"
+      ],
+      "teamMin": 2,
+      "teamMax": 3,
+      "openTo": ["High School Student", "University Student", "Professional"],
+      "image": "https://files.hustlyspace.com/uploads/image_mx1qsp95cd6c-Key_visual___Hack_hustly.png",
+      "views": 0,
+      "teamMatching": 0,
+      "applicants": 159,
+      "scope": "national",
+      "sourceUrl": "https://www.hustlyspace.com/c/6Egf9ne6yu",
+      "description": "Sân chơi 100% online của hustly cho bạn trẻ yêu công nghệ: giải một bài toán, xây sản phẩm chạy được trong 72 giờ và trình bày ở Demo Day.",
+      "rounds": [
+        {
+          "date": "2026-11-29",
+          "name": "Registration",
+          "text": "Vòng đăng ký."
+        },
+        {
+          "date": "2026-12-16",
+          "name": "Build Phase",
+          "text": "Xây prototype có thể dùng thử. Nộp bài trước 21:00 ngày 19/12/2026 (giờ Việt Nam). Thư mục nộp gồm founder memo tối đa một trang A4 và video tối đa ba phút."
+        },
+        {
+          "date": "2026-12-20",
+          "name": "Demo day",
+          "text": "Top 8 trình bày trực tuyến trên Discord của Hustly. Mỗi đội có 5 phút demo và 3 phút hỏi đáp."
+        }
+      ],
+      "prizes": [
+        "Winner: 2.000.000 VND, hustly Logo Takeover, Connection Day with hustly",
+        "2nd Prize: 1.000.000 VND, Connection Day",
+        "3rd Prize: 500.000 VND, Connection Day",
+        "All participants: certificate, featured on hustly, free workshop, judge feedback"
+      ],
+      "topPrizeVnd": 2000000
     },
     {
       "id": "dao-canh-trai-dat-2026",
@@ -43,37 +96,15 @@
       "teamMax": 1,
       "openTo": ["University Student", "Professional", "High School Student"],
       "image": "https://files.hustlyspace.com/uploads/image_mwagz2yk7b4b-2026_Global_Nature_Art_Poster__1_.png",
-      "views": 2400,
-      "teamMatching": 2,
+      "views": 1900,
+      "teamMatching": 1,
+      "scope": "international",
       "description": "",
       "rounds": [],
       "prizes": [],
+      "topPrizeVnd": null,
       "applicants": null,
       "sourceUrl": "https://www.hustlyspace.com/c/rpUDVeRJFa"
-    },
-    {
-      "id": "animayo-2027-poster",
-      "title": "Animayo Gran Canaria 2027 Poster Competition (Concurso Internacional de Carteles Animayo Gran Canaria 2027)",
-      "organizer": "Damián Perea Producciones, S.L.",
-      "hostType": "Company / Corporate / NGO",
-      "status": "Open",
-      "location": "Others",
-      "startDate": "2026-10-01",
-      "endDate": "2027-01-01",
-      "deadline": "2026-12-31",
-      "type": "Hackathon",
-      "categories": ["Graphic & UI Design"],
-      "teamMin": 1,
-      "teamMax": 5,
-      "openTo": ["High School Student", "University Student", "Professional"],
-      "image": "https://files.hustlyspace.com/uploads/image_mwagzo3841ab-contestimage.webp",
-      "views": 0,
-      "teamMatching": 0,
-      "description": "",
-      "rounds": [],
-      "prizes": [],
-      "applicants": null,
-      "sourceUrl": "https://www.hustlyspace.com/c/uTuXP4YYs8"
     },
     {
       "id": "acsl-2026-2027",
@@ -93,11 +124,39 @@
       "image": "https://files.hustlyspace.com/uploads/competition-0dcc2ae0-american-computer-science-league-acsl-2026-2027.png",
       "views": 0,
       "teamMatching": 0,
+      "scope": "international",
       "description": "",
       "rounds": [],
       "prizes": [],
+      "topPrizeVnd": null,
       "applicants": null,
       "sourceUrl": "https://www.hustlyspace.com/c/Ics2IfxE0X"
+    },
+    {
+      "id": "animayo-2027-poster",
+      "title": "Animayo Gran Canaria 2027 Poster Competition (Concurso Internacional de Carteles Animayo Gran Canaria 2027)",
+      "organizer": "Damián Perea Producciones, S.L.",
+      "hostType": "Company / Corporate / NGO",
+      "status": "Open",
+      "location": "Others",
+      "startDate": "2026-10-01",
+      "endDate": "2027-01-01",
+      "deadline": "2026-12-31",
+      "type": "Hackathon",
+      "categories": ["Graphic & UI Design"],
+      "teamMin": 1,
+      "teamMax": 5,
+      "openTo": ["High School Student", "University Student", "Professional"],
+      "image": "https://files.hustlyspace.com/uploads/image_mwagzo3841ab-contestimage.webp",
+      "views": 0,
+      "teamMatching": 0,
+      "scope": "international",
+      "description": "",
+      "rounds": [],
+      "prizes": [],
+      "topPrizeVnd": null,
+      "applicants": null,
+      "sourceUrl": "https://www.hustlyspace.com/c/uTuXP4YYs8"
     },
     {
       "id": "mit-50k-vietnam",
@@ -115,11 +174,13 @@
       "teamMax": null,
       "openTo": ["Graduate / Postgraduate"],
       "image": "https://files.hustlyspace.com/uploads/competition-9a2852c8-mit-50k-vietnam-entrepreneurship-competition.png",
-      "views": 5200,
+      "views": 4800,
       "teamMatching": 1,
+      "scope": "international",
       "description": "Đã đóng đăng ký. Trưởng nhóm phải đang theo học thạc sĩ, tiến sĩ hoặc sau tiến sĩ tại một trường đại học đủ điều kiện ở Việt Nam. Sinh viên bậc đại học không đủ điều kiện.",
       "rounds": [],
       "prizes": [],
+      "topPrizeVnd": null,
       "applicants": null,
       "sourceUrl": "https://www.mit50kvn.org.vn/rules.php?lang=en"
     },
@@ -146,9 +207,11 @@
       "image": "https://files.hustlyspace.com/uploads/competition-59852af0-hir-academic-writing-contest-2026.jpg",
       "views": 0,
       "teamMatching": 0,
+      "scope": "international",
       "description": "Đã đóng đăng ký cho kỳ thu đông 2026. Ngày 02/01/2027 là hạn nộp bài cho thí sinh đã đăng ký.",
       "rounds": [],
       "prizes": [],
+      "topPrizeVnd": null,
       "applicants": null,
       "sourceUrl": "https://www.hustlyspace.com/c/0BR06IKUvS"
     },
@@ -175,9 +238,11 @@
       "image": "https://files.hustlyspace.com/uploads/competition-62c110e8-the-earth-prize-2027.png",
       "views": 0,
       "teamMatching": 0,
+      "scope": "international",
       "description": "",
       "rounds": [],
       "prizes": [],
+      "topPrizeVnd": null,
       "applicants": null,
       "sourceUrl": "https://www.hustlyspace.com/c/OYgoftVdqI"
     },
@@ -202,11 +267,13 @@
       "teamMax": 4,
       "openTo": ["High School Student"],
       "image": "https://files.hustlyspace.com/uploads/competition-263d26bb-the-diamond-challenge-2026-2027.jpg",
-      "views": 2900,
+      "views": 2800,
       "teamMatching": 2,
+      "scope": "international",
       "description": "",
       "rounds": [],
       "prizes": [],
+      "topPrizeVnd": null,
       "applicants": null,
       "sourceUrl": "https://www.hustlyspace.com/c/aOWT261LTz"
     },
@@ -228,9 +295,11 @@
       "image": "https://files.hustlyspace.com/uploads/competition-2b8afb60-if-design-student-award-2027.jpg",
       "views": 0,
       "teamMatching": 0,
+      "scope": "international",
       "description": "",
       "rounds": [],
       "prizes": [],
+      "topPrizeVnd": null,
       "applicants": null,
       "sourceUrl": "https://www.hustlyspace.com/c/Xemgtjj59l"
     },
@@ -252,9 +321,11 @@
       "image": "https://files.hustlyspace.com/uploads/competition-ce51ba35-blue-ocean-student-entrepreneur-competition.png",
       "views": 2100,
       "teamMatching": 1,
+      "scope": "international",
       "description": "",
       "rounds": [],
       "prizes": [],
+      "topPrizeVnd": null,
       "applicants": null,
       "sourceUrl": "https://www.hustlyspace.com/c/pWQchHNbbn"
     },
@@ -276,60 +347,13 @@
       "image": "",
       "views": 0,
       "teamMatching": 0,
-      "sourceUrl": "",
+      "scope": "national",
+      "sourceUrl": "https://www.hustlyspace.com/c/bLrxUf3sby",
       "description": "",
       "rounds": [],
       "prizes": [],
+      "topPrizeVnd": null,
       "applicants": null
-    },
-    {
-      "id": "hack-at-hustly",
-      "title": "HACK@HUSTLY",
-      "organizer": "hustly.space",
-      "hostType": "Student Organization",
-      "status": "Ongoing",
-      "location": "Hà Nội",
-      "startDate": "2026-11-29",
-      "endDate": "2026-12-20",
-      "deadline": "2026-12-12",
-      "type": "Hackathon",
-      "categories": [
-        "AI & Machine Learning",
-        "Software Development",
-        "Product"
-      ],
-      "teamMin": 2,
-      "teamMax": 3,
-      "openTo": ["High School Student", "University Student", "Professional"],
-      "image": "https://files.hustlyspace.com/uploads/image_mx1qsp95cd6c-Key_visual___Hack_hustly.png",
-      "views": 0,
-      "teamMatching": 0,
-      "applicants": 159,
-      "sourceUrl": "https://www.hustlyspace.com/c/6Egf9ne6yu",
-      "description": "Sân chơi 100% online của hustly cho bạn trẻ yêu công nghệ: giải một bài toán, xây sản phẩm chạy được trong 72 giờ và trình bày ở Demo Day.",
-      "rounds": [
-        {
-          "date": "2026-11-29",
-          "name": "Registration",
-          "text": "Vòng đăng ký."
-        },
-        {
-          "date": "2026-12-16",
-          "name": "Build Phase",
-          "text": "Xây prototype có thể dùng thử. Theo booklet, nộp trước 23:59 ngày 19/12/2026. Thư mục nộp gồm founder memo tối đa một trang A4 và video tối đa ba phút."
-        },
-        {
-          "date": "2026-12-20",
-          "name": "Demo day",
-          "text": "Top 8 trình bày trực tuyến trên Discord của Hustly. Mỗi đội có 5 phút demo và 3 phút hỏi đáp."
-        }
-      ],
-      "prizes": [
-        "Winner: 2.000.000 VND, hustly Logo Takeover, Connection Day with hustly",
-        "2nd Prize: 1.000.000 VND, Connection Day",
-        "3rd Prize: 500.000 VND, Connection Day",
-        "All participants: certificate, featured on hustly, free workshop, judge feedback"
-      ]
     }
   ]
 }

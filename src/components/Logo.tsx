@@ -9,7 +9,7 @@ export default function Logo() {
       className="flex h-12 -translate-y-[3px] w-[113px] items-center"
       aria-label="hustly.space"
     >
-      {failed ? (
+      {failed || import.meta.env.VITE_ROUTER === 'memory' ? (
         <span className="text-lg font-semibold leading-4">
           hustly
           <br />

@@ -25,19 +25,15 @@ export default function Footer() {
           <div className="flex flex-col gap-2 text-base text-white">
             <Link to="/">{t('home')}</Link>
             <Link to="/projects">{t('projects')}</Link>
-            <a
-              href="https://www.hustlyspace.com/your-activities"
-              rel="noreferrer"
-            >
-              {t('activities')}
-            </a>
+            <Link to="/leaderboard">{t('people')}</Link>
+            <Link to="/your-activities">{t('activities')}</Link>
           </div>
         </div>
         <div className="flex flex-wrap justify-between gap-4 border-t border-line pt-7">
           <span>
             {lang === 'vi'
-              ? 'Bản dựng giao diện của OOPS! · Dữ liệu mẫu'
-              : 'UI rebuilt by OOPS! · Sample data'}{' '}
+              ? 'OOPS! · Cuộc thi, hồ sơ và điểm HCORE dùng để minh hoạ'
+              : 'OOPS! · Sample competitions, profiles and HCORE scores'}{' '}
             · {fmtDate(SNAPSHOT_DATE)}
           </span>
           <a

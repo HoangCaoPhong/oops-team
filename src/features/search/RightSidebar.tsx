@@ -1,3 +1,4 @@
+import { ArrowRight, UsersRound } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useState } from 'react';
 import { competitions } from '../../data';
@@ -10,6 +11,7 @@ import {
 } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import CompImage from '../../components/CompImage';
+import ContestMap from '../contest-map/ContestMap';
 
 function Listing({ deadlines = false }: { deadlines?: boolean }) {
   const { t, lang } = useT();
@@ -21,7 +23,6 @@ function Listing({ deadlines = false }: { deadlines?: boolean }) {
         .filter((c) => statusAt(c) === 'Open' && !!c.deadline)
         .sort((a, b) => (a.deadline ?? '').localeCompare(b.deadline ?? ''))
     : competitions.filter((c) => c.views > 0).sort((a, b) => b.views - a.views);
-  if (!list.length) return null;
   return (
     <section className="card p-4">
       <h2 className="mb-4 text-sm font-bold">
@@ -72,6 +73,13 @@ function Listing({ deadlines = false }: { deadlines?: boolean }) {
           );
         })}
       </ul>
+      {!list.length && (
+        <p className="text-xs text-white/70">
+          {lang === 'vi'
+            ? 'Chưa có hạn nộp sắp tới.'
+            : 'No upcoming deadlines.'}
+        </p>
+      )}
       {list.length > limit ? (
         <button
           onClick={() => setExpanded(!expanded)}
@@ -100,21 +108,26 @@ function Listing({ deadlines = false }: { deadlines?: boolean }) {
 export default function RightSidebar() {
   const { lang, t } = useT();
   return (
-    <aside className="space-y-4">
+    <aside
+      aria-label={lang === 'vi' ? 'Khám phá cuộc thi' : 'Discover competitions'}
+      className="space-y-4"
+    >
       <Listing />
       <Listing deadlines />
       <section className="card overflow-hidden">
         <div className="aspect-video bg-linear-to-br from-[#1b2231] to-[#101217]">
-          <img
-            src="https://www.hustlyspace.com/images/tips.jpg"
-            alt=""
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            onError={(e) => {
-              e.currentTarget.hidden = true;
-            }}
-            className="size-full object-cover"
-          />
+          {import.meta.env.VITE_ROUTER !== 'memory' && (
+            <img
+              src="https://www.hustlyspace.com/images/tips.jpg"
+              alt=""
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.hidden = true;
+              }}
+              className="size-full object-cover"
+            />
+          )}
         </div>
         <div className="space-y-2 p-4">
           <h2 className="text-sm font-bold">
@@ -151,6 +164,25 @@ export default function RightSidebar() {
           {t('seeMore')}
         </a>
       </section>
+      <section className="card space-y-2 p-4">
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <UsersRound size={19} className="text-blue-300" />
+          {lang === 'vi' ? 'Tìm đồng đội' : 'Find teammates'}
+        </h2>
+        <p className="text-sm text-white/70">
+          {lang === 'vi'
+            ? 'Tìm theo kỹ năng, trường hoặc cuộc thi đã tham gia.'
+            : 'Search by skill, school or past competition.'}
+        </p>
+        <Link
+          to="/leaderboard"
+          className="inline-flex items-center gap-1 py-2 text-sm text-blue-300 hover:underline"
+        >
+          {lang === 'vi' ? 'Khám phá hồ sơ' : 'Explore profiles'}{' '}
+          <ArrowRight size={16} />
+        </Link>
+      </section>
+      <ContestMap />
     </aside>
   );
 }

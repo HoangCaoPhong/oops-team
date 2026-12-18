@@ -1,7 +1,8 @@
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { Link, Outlet, useSearchParams } from 'react-router-dom';
 import {
   Search,
+  MapPin,
   SearchX,
   Funnel,
   ChevronLeft,
@@ -18,7 +19,8 @@ import {
   searchParams,
   type Filters,
 } from '../../lib/filters';
-import { fold, topicLabel } from '../../lib/format';
+import { searchCompetitions } from '../../lib/search';
+import AiOverviewPanel from './AiOverviewPanel';
 import FiltersSidebar from './FiltersSidebar';
 import CompetitionCard from './CompetitionCard';
 import RightSidebar from './RightSidebar';
@@ -31,22 +33,26 @@ export default function Home() {
   const vi = lang === 'vi';
   const [params, setParams] = useSearchParams();
   const q = (params.get('q') ?? '').trim().slice(0, 200);
-  const filters = readFilters(params);
+  const filters = useMemo(() => readFilters(params), [params]);
   const dialog = useRef<HTMLDialogElement>(null);
-  const keyword = fold(q);
-  const searched = competitions.filter(
-    (c) =>
-      !keyword ||
-      [
-        c.title,
-        c.organizer,
-        c.type,
-        filterLabel('type', c.type, 'vi'),
-        ...c.categories,
-        ...c.categories.map((x) => topicLabel(x, 'vi')),
-      ].some((field) => fold(field).includes(keyword)),
+  const searched = useMemo(() => searchCompetitions(competitions, q), [q]);
+  const results = useMemo(
+    () => applyFilters(searched, filters),
+    [searched, filters],
   );
-  const results = applyFilters(searched, filters);
+  // If a sentence has no literal matches, keep all filters and let the model judge topic relevance.
+  const ideas = useMemo(() => {
+    if (
+      import.meta.env.VITE_ROUTER === 'memory' ||
+      searched.length ||
+      q.split(/\s+/).length < 4
+    )
+      return [];
+    return applyFilters(
+      searchCompetitions(competitions, q, 'related'),
+      filters,
+    );
+  }, [searched, filters, q]);
   const pages = Math.max(1, Math.ceil(results.length / PAGE));
   const requested = Number(params.get('page'));
   const page =
@@ -61,6 +67,22 @@ export default function Home() {
   const controls = (
     <FiltersSidebar list={searched} f={filters} onChange={onFilter} />
   );
+  const examples = vi
+    ? [
+        'Khởi nghiệp',
+        'Thiết kế cho học sinh',
+        'Hackathon lập trình',
+        'Môi trường',
+        'Đội 3 người',
+      ]
+    : [
+        'Startup',
+        'Design for high school',
+        'Coding hackathon',
+        'Climate',
+        'Team of 3',
+      ];
+
   function runSearch(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const input = e.currentTarget.elements.namedItem('q') as HTMLInputElement;
@@ -173,19 +195,60 @@ export default function Home() {
         {controls}
       </dialog>
 
-      <div className="grid min-w-0 gap-6 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_290px]">
+      <a
+        href="#contest-map"
+        className="mb-4 inline-flex min-h-9 items-center gap-2 rounded-lg border border-line px-3 text-sm text-sky-300 hover:bg-white/5 lg:hidden"
+      >
+        <MapPin size={16} aria-hidden="true" />
+        {vi ? 'Bản đồ cuộc thi' : 'Competition map'}
+      </a>
+      <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[clamp(185px,17vw,220px)_minmax(0,1fr)_clamp(245px,22vw,290px)] xl:grid-cols-[240px_minmax(0,1fr)_290px]">
         <div className="hidden lg:block">{controls}</div>
         <section
           aria-label={vi ? 'Kết quả tìm kiếm' : 'Search results'}
           className="min-w-0"
         >
           {!q && <Suggestion />}
-          <p className="mb-5 text-sm text-white/60" role="status">
-            {results.length
-              ? `${t('showing')} ${start + 1}–${Math.min(page * PAGE, results.length)} ${t('of')} ${results.length} ${t('competitions')}`
-              : t('noResults')}
-          </p>
-          {!results.length && (
+          {q && !!results.length && (
+            <AiOverviewPanel query={q} results={results} />
+          )}
+          {!!ideas.length && (
+            <AiOverviewPanel query={q} results={ideas} related />
+          )}
+          <div className="my-5">
+            <p role="status" className="text-sm font-medium text-white/85">
+              {results.length
+                ? `${t('showing')} ${start + 1}–${Math.min(page * PAGE, results.length)} ${t('of')} ${results.length} ${t('competitions')}`
+                : ideas.length
+                  ? vi
+                    ? 'Không có kết quả khớp đủ từ khoá.'
+                    : 'No exact keyword matches.'
+                  : t('noResults')}
+            </p>
+          </div>
+          {!!ideas.length && (
+            <div className="mb-5 flex flex-wrap items-center gap-2">
+              <span className="text-sm text-white/70">
+                {vi ? 'Thử từ khoá ngắn hơn' : 'Try a shorter search'}
+              </span>
+              {examples.slice(0, 3).map((example) => (
+                <button
+                  key={example}
+                  className="chip min-h-10 hover:bg-white/10"
+                  onClick={() => setParams(searchParams(example, filters))}
+                >
+                  {example}
+                </button>
+              ))}
+              <button
+                className="min-h-10 px-2 text-sm text-blue-300 hover:underline"
+                onClick={() => setParams({})}
+              >
+                {vi ? 'Xem tất cả cuộc thi' : 'Show all competitions'}
+              </button>
+            </div>
+          )}
+          {!ideas.length && !results.length && (
             <div className="card space-y-4 px-5 py-10 text-center">
               <SearchX className="mx-auto text-white/50" size={32} />
               <p className="text-white/75">
@@ -278,7 +341,7 @@ export default function Home() {
             </nav>
           )}
         </section>
-        <div className="hidden xl:block">
+        <div className="min-w-0">
           <RightSidebar />
         </div>
       </div>

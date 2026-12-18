@@ -11,7 +11,7 @@ export interface Competition {
   title: string;
   organizer: string;
   hostType: string;
-  status: Status;
+  status: Status | string;
   location: string;
   startDate: string;
   endDate: string;
@@ -26,8 +26,19 @@ export interface Competition {
   views: number;
   teamMatching: number;
   applicants: number | null;
+  scope: 'international' | 'national' | 'local' | string;
   sourceUrl: string;
   description: string;
   rounds: Round[];
   prizes: string[];
+  topPrizeVnd: number | null;
+}
+
+export interface AiOverview {
+  summary: string;
+  picks: { id: string; reason: string }[];
+  tips: string[];
+  source: 'ai' | 'mock';
+  provider?: 'ollama' | 'anthropic';
+  note?: string;
 }

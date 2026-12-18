@@ -1,128 +1,319 @@
-// Run against the built frontend. Block requests to the original site, including remote images.
+// Run via npm run test:ui. Isolated browser profiles, no remote assets or inference.
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
-import { preview } from 'vite';
+import { server } from '../server/serve.mjs';
 
+process.env.AI_PROVIDER = 'rules';
+const axe = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const browser = await chromium.launch();
-let web;
-try {
-  web = await preview({
-    preview: { host: '127.0.0.1', port: 0, open: false },
-    logLevel: 'error',
+const errors = [];
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const link = (page, name) => page.getByRole('link', { name, exact: true });
+const overview = '#overview-body[aria-busy="false"]';
+const key = 'hustly-react-demo-v1';
+let checks = 0;
+
+async function check(page, label) {
+  assert.ok(
+    await page.evaluate(
+      () =>
+        globalThis.document.documentElement.scrollWidth <=
+        globalThis.innerWidth,
+    ),
+    label + ' overflow',
+  );
+  if (!(await page.evaluate(() => !!globalThis.axe)))
+    await page.addScriptTag({ path: axe });
+  const violations = await page.evaluate(async () => {
+    const runOnly = {
+      type: 'tag',
+      values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'],
+    };
+    return (
+      await globalThis.axe.run(globalThis.document, { runOnly })
+    ).violations.map((v) => [v.id, v.nodes[0].target]);
   });
-  const baseURL = 'http://127.0.0.1:' + web.httpServer.address().port;
-  for (const width of [320, 390, 768, 1024, 1440]) {
-    const context = await browser.newContext({
+  assert.deepEqual(violations, [], label + ' ' + JSON.stringify(violations));
+  checks++;
+}
+
+async function search(page, mobile) {
+  await page.goto('/');
+  await page.locator('h1').waitFor();
+  await check(page, 'home');
+  const box = page.locator('input[name="q"]');
+  await box.fill('khởi nghiệp');
+  await box.press('Enter');
+  await page.locator(overview).waitFor();
+  assert.equal(await page.locator('[id^="comp-"]').count(), 4);
+  await check(page, 'results');
+  if (mobile) {
+    await button(page, 'Bộ lọc').click();
+    await check(page, 'filters');
+  }
+  await page
+    .getByRole('checkbox', { name: 'Sau đại học', exact: true })
+    .check();
+  if (mobile) await button(page, 'Xem 1 kết quả').click();
+  await page.locator(overview).waitFor();
+  assert.equal(await page.locator('[id^="comp-"]').count(), 1);
+  assert.match(await page.locator(overview).innerText(), /không nhận đăng ký/i);
+  const url = page.url();
+  await page
+    .locator(overview + ' ol a')
+    .first()
+    .click();
+  await page.getByRole('dialog').waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForURL(url);
+  assert.equal(page.url(), url);
+  await page.reload();
+  await page.locator('#comp-mit-50k-vietnam').waitFor();
+  assert.equal(await page.locator('[id^="comp-"]').count(), 1);
+  await page.goto('/c/hack-at-hustly');
+  await check(page, 'competition');
+}
+
+async function profile(page) {
+  await page.goto('/me?tab=contact');
+  const visible = page.getByRole('checkbox', {
+    name: /Cho nhà tuyển dụng xem/,
+  });
+  assert.equal(await visible.isChecked(), false);
+  await button(page, 'Sửa hồ sơ').click();
+  await check(page, 'editing');
+  await page.getByLabel('Email', { exact: true }).fill('demo@example.org');
+  await button(page, 'Lưu hồ sơ').click();
+  for (const enabled of [true, false]) {
+    await visible.setChecked(enabled);
+    await link(page, 'Xem như nhà tuyển dụng').click();
+    assert.equal(
+      await page.locator('a[href^="mailto:"]').count(),
+      Number(enabled),
+    );
+    assert.equal(await button(page, 'Sửa hồ sơ').count(), 0);
+    await page.goBack();
+  }
+  await link(page, 'Bài đăng').click();
+  const text = 'Bài đăng thử ' + 'x'.repeat(210);
+  await page.locator('textarea').fill(text);
+  await button(page, 'Đăng').click();
+  const second = await page.context().newPage();
+  await second.goto('/u/quang.dev');
+  await button(second, 'Theo dõi').click();
+  await second.close();
+  await page.reload();
+  await page.getByText(text, { exact: true }).waitFor();
+  await check(page, 'profile');
+  await link(page, 'Thành tích').click();
+  await button(page, 'Thêm thành tích').click();
+  await check(page, 'proof');
+  await page
+    .getByRole('combobox', { name: 'Cuộc thi trên Hustly' })
+    .selectOption('acsl-2026-2027');
+  await page.getByRole('combobox', { name: 'Kết quả' }).selectOption('Winner');
+  await button(page, 'Lưu thành tích').click();
+  await page.getByText('Chờ xác minh', { exact: true }).waitFor();
+  assert.equal(await button(page, 'Duyệt thử').count(), 0);
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'demo.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('sample-only'),
+  });
+  await button(page, 'Duyệt thử').click();
+  await page.reload();
+  await page.getByText('+100', { exact: true }).waitFor();
+  await page.goto('/u/me?tab=achievements');
+  assert.equal(await page.getByText(/demo\.pdf/).count(), 0);
+  await page.getByText('+100', { exact: true }).waitFor();
+  await check(page, 'public result');
+}
+
+async function connections(page) {
+  await page.goto('/leaderboard');
+  await check(page, 'leaderboard');
+  await page.getByRole('searchbox').fill('pham minh quang');
+  assert.equal(await page.locator('main ol li').count(), 1);
+  await page.locator('main a[href="/u/quang.dev"]').click();
+  await check(page, 'other profile');
+  await button(page, 'Kết bạn').click();
+  await page.goto('/your-activities');
+  await page.getByText(/Team mình còn thiếu/).waitFor();
+  await check(page, 'activities');
+  await button(page, 'Huỷ lời mời').click();
+  await button(page, 'Chấp nhận').click();
+  await page.locator('main').getByRole('link', { name: 'Vũ Thanh An' }).click();
+  await button(page, 'Bạn bè').waitFor();
+}
+
+async function ideas(page) {
+  const query = 'Học sinh muốn làm điện mặt trời';
+  const api = '**/api/ai-overview';
+  await page.route(
+    api,
+    async (route) => {
+      const input = route.request().postDataJSON();
+      assert.equal(input.related, true);
+      assert.ok(input.ids.includes('earth-prize-2027'));
+      assert.ok(!input.ids.includes('mit-50k-vietnam'));
+      await route.fulfill({
+        json: {
+          source: 'ai',
+          provider: 'ollama',
+          summary: 'Gợi ý thử nghiệm',
+          tips: [],
+          picks: [{ id: 'earth-prize-2027', reason: 'Năng lượng tái tạo' }],
+        },
+      });
+    },
+    { times: 1 },
+  );
+  await page.goto('/?q=' + encodeURIComponent(query));
+  await page.locator(overview + ' a[href^="/c/earth-prize-2027?"]').waitFor();
+  assert.equal(await page.locator('[id^="comp-"]').count(), 0);
+  await check(page, 'related suggestion');
+  await page.locator(overview + ' a[href^="/c/earth-prize-2027?"]').click();
+  const alumni = page
+    .getByRole('dialog')
+    .getByRole('link', { name: /Nguyễn Văn Đức/ });
+  await alumni.click();
+  await page.waitForURL('**/u/duc.green?tab=achievements');
+  await page.goto('/?q=' + encodeURIComponent(query));
+  await button(page, 'Khởi nghiệp').click();
+  await page.locator(overview).waitFor();
+  assert.equal(await page.locator('[id^="comp-"]').count(), 4);
+  assert.equal(await page.getByText('Gợi ý thử nghiệm').count(), 0);
+}
+
+async function recovery(page) {
+  const api = '**/api/ai-overview';
+  const answer = {
+    source: 'ai',
+    provider: 'ollama',
+    summary: 'WRONG',
+    picks: [{ id: 'hack-at-hustly', reason: 'wrong' }],
+    tips: [],
+  };
+  for (const json of [{}, answer]) {
+    await page.route(api, (route) => route.fulfill({ json }), { times: 1 });
+    await page.goto('/?q=MIT');
+    await button(page, 'Thử lại').waitFor();
+    assert.doesNotMatch(await page.locator(overview).innerText(), /WRONG/);
+    await button(page, 'Thử lại').click();
+    await page.getByText('Tóm tắt bằng quy tắc, không dùng AI.').waitFor();
+  }
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    api,
+    async (route) => {
+      await pending;
+      await route.fulfill({ json: answer });
+    },
+    { times: 1 },
+  );
+  const started = page.waitForRequest(api);
+  await page.goto('/?q=HUSTLY');
+  await started;
+  const box = page.locator('input[name="q"]');
+  await box.fill('MIT');
+  await box.press('Enter');
+  await page
+    .locator(overview + ' a[href="/c/mit-50k-vietnam?q=MIT"]')
+    .waitFor();
+  release();
+  await page.waitForLoadState('networkidle');
+  assert.doesNotMatch(
+    await page.locator(overview).innerText(),
+    /WRONG|HACK@HUSTLY/,
+  );
+  await page.evaluate((k) => localStorage.setItem(k, '{broken'), key);
+  await page.goto('/me');
+  await page.getByRole('alert').waitFor();
+  const menu = button(page, 'Menu');
+  if (await menu.isVisible()) await menu.click();
+  await button(page, 'Switch to English').click();
+  assert.equal(
+    await page.evaluate((k) => localStorage.getItem(k), key),
+    '{broken',
+  );
+}
+
+async function contestRanking(page) {
+  await page.goto('/leaderboard?q=quang');
+  await page
+    .getByRole('heading', { name: 'Bảng xếp hạng người thi' })
+    .waitFor();
+  await page
+    .getByRole('navigation', { name: 'Loại bảng xếp hạng' })
+    .getByRole('link', { name: 'Cuộc thi' })
+    .click();
+  const rankings = page.getByRole('list', { name: 'Xếp hạng theo mùa' });
+  const first = rankings.getByRole('listitem').first();
+  await first.getByText('Circuit Build Challenge').waitFor();
+  assert.match(await first.innerText(), /3 đã xác minh/);
+  await check(page, 'contest ranking');
+  await button(page, 'Người tham gia').click();
+  await first.getByText('Open Design Sprint').waitFor();
+  await page.getByRole('searchbox').fill('circuit');
+  assert.equal(await rankings.getByRole('listitem').count(), 1);
+  await page.getByText('Đánh giá sau khi tham gia', { exact: true }).click();
+  await page.locator('input[name="evidence"]').setInputFiles({
+    name: 'certificate.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('Demo evidence'),
+  });
+  await button(page, 'Lưu đánh giá chờ xác minh').click();
+  await page.getByText(/Chờ xác minh · 5\/5 · certificate.pdf/).waitFor();
+  assert.match(await first.innerText(), /3 đã xác minh/);
+  await page.reload();
+  await page.getByText('Đánh giá sau khi tham gia', { exact: true }).click();
+  await page.getByText(/Chờ xác minh · 5\/5 · certificate.pdf/).waitFor();
+  assert.equal(await page.getByRole('searchbox').inputValue(), 'circuit');
+}
+
+try {
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const baseURL = 'http://127.0.0.1:' + server.address().port;
+  for (const width of [390, 1366]) {
+    const ctx = await browser.newContext({
       baseURL,
       viewport: { width, height: 900 },
-      serviceWorkers: 'block',
       reducedMotion: 'reduce',
     });
-    const errors = [],
-      unexpected = [];
-    await context.route('**/*', (route) => {
-      const req = route.request(),
-        url = new URL(req.url());
-      if (req.resourceType() === 'image') return route.abort();
-      if (
-        url.origin !== baseURL ||
-        url.pathname.startsWith('/api/') ||
-        req.method() !== 'GET'
-      ) {
-        unexpected.push(url.pathname);
-        return route.abort();
-      }
-      return route.continue();
-    });
-    const page = await context.newPage();
-    page.setDefaultTimeout(5500);
-    page.on('pageerror', (e) => errors.push(e.message));
-    const button = (name) => page.getByRole('button', { name, exact: true });
-    const menu = async () => {
-      if (width < 1024) await button('Menu').click();
-    };
-    const cards = page.locator('[id^="comp-"]');
-    const fit = async (label) => {
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - innerWidth,
-      );
-      assert(
-        overflow <= 0,
-        label + ' at ' + width + 'px overflows by ' + overflow,
-      );
-    };
-    await page.goto('/');
-    await page.locator('#comp-ht-test-1').waitFor();
-    assert.equal(await cards.count(), 10);
-    await fit('Home');
-    await page.getByRole('link', { name: 'Trang sau' }).click();
-    await page.waitForURL('**/?page=2');
-    assert.equal(await cards.count(), 2);
-    await page.getByRole('link', { name: 'Trang trước' }).click();
-
-    const input = page.locator('input[name=q]');
-    await input.fill('American Computer');
-    await input.press('Enter');
-    const target = page.locator('#comp-acsl-2026-2027');
-    await page.waitForURL('**/?q=American+Computer');
-    assert.equal(await cards.count(), 1);
-    if (width < 1024) await button('Bộ lọc').click();
-    await page
-      .getByRole('checkbox', { name: 'Học sinh THPT', exact: true })
-      .check();
-    if (width < 1024) await button('Xem 1 kết quả').click();
-    await page.waitForURL('**/*openTo=High+School+Student');
-    const filtered = page.url();
-    await target.click();
-    const detail = page.getByRole('dialog', { name: /American Computer/ });
-    await detail.waitFor();
-    assert(await detail.evaluate((el) => el.scrollWidth <= el.clientWidth));
-    await page.keyboard.press('Escape');
-    await page.waitForURL(filtered);
-    await target.click();
-    await detail.waitFor();
-    await page.reload();
-    await button('Đóng').click();
-    await page.waitForURL(filtered);
-    assert.equal(await cards.count(), 1);
-    assert.equal(await input.inputValue(), 'American Computer');
-    await fit('Return');
-
-    await input.fill('zzz-no-such-competition');
-    await input.press('Enter');
-    await button('Xem tất cả cuộc thi').click();
-    await page.locator('#comp-ht-test-1').waitFor();
-    await page.getByPlaceholder('Dán link hoặc tên cuộc thi').fill('demo');
-    await button('Gửi').click();
-    await page.getByText(/Bản dựng thử chưa gửi/).waitFor();
-    await menu();
-    await button('Switch to English').click();
-    await page
-      .getByPlaceholder('Search by competition name or keyword')
-      .waitFor();
-    await menu();
-    await page.locator('header a[href="/projects"]').click();
-    const projects = page.locator('main article');
-    await projects.first().waitFor();
-    assert.equal(await projects.count(), 3);
-    await fit('Projects');
-    await button('Grid').click();
-    await fit('Grid');
-    await page.getByRole('searchbox').fill('thu nghiem');
-    assert.equal(await projects.count(), 1);
-    await page.getByRole('searchbox').fill('');
-    await button('Open 1').click();
-    assert.equal(await projects.count(), 1);
-    assert.deepEqual(errors, []);
-    assert.deepEqual(unexpected, []);
+    ctx.setDefaultTimeout(8000);
+    ctx.on('weberror', (e) => errors.push(e.error().message));
+    await ctx.route('**/*', (route) =>
+      route
+        .request()
+        .url()
+        .startsWith(baseURL + '/')
+        ? route.continue()
+        : route.abort(),
+    );
+    const page = await ctx.newPage();
+    await search(page, width < 1024);
+    await profile(page);
+    await connections(page);
+    await ideas(page);
+    await contestRanking(page);
+    await recovery(page);
+    await ctx.close();
     console.log(
       'PASS',
       width,
-      'px · pagination, title search, filters, details, reload, reset, language, projects, no API calls',
+      'search, profile, social, contest ranking, response ordering, retry and storage recovery',
     );
-    await context.close();
   }
+  assert.deepEqual(errors, []);
+  console.log('PASS', checks, 'axe and horizontal overflow checks');
 } finally {
   await browser.close();
-  await web?.close();
+  server.close();
+  server.closeAllConnections();
 }
