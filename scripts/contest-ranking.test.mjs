@@ -148,3 +148,92 @@ test('O-Rank renders six checks and ten sets of four indicators in both language
     /Có minh chứng lợi ích\/ứng dụng sau thi\./,
   );
 });
+
+test('malformed assessments never score, publish a rank or break the panel', () => {
+  const { groups, eligibility } = assessment();
+  const sparseGates = [...eligibility];
+  delete sparseGates[3];
+  const sparseIndicators = [...complete];
+  delete sparseIndicators[1];
+  const missingGroup = { ...groups };
+  delete missingGroup.EI;
+  const bad = [
+    null,
+    false,
+    'invalid',
+    {},
+    { ...assessment(), reviewed: undefined },
+    { ...assessment(), reviewed: 'false' },
+    { ...assessment(), reviewed: 1 },
+    ...[
+      undefined,
+      null,
+      {},
+      [],
+      eligibility.slice(1),
+      [...eligibility, 1],
+      sparseGates,
+      [1, 1, 1, true, 1, 1],
+      [1, 1, 1, 1, 1, '1'],
+    ].map((gates) => ({ ...assessment(), eligibility: gates })),
+    ...[
+      undefined,
+      null,
+      [],
+      missingGroup,
+      { ...groups, other: groups.OC },
+      { ...missingGroup, other: groups.EI },
+    ].map((value) => ({ ...assessment(), groups: value })),
+    ...[
+      null,
+      {},
+      [complete],
+      [complete, complete, complete],
+      Array(2),
+      [complete, null],
+      [complete, '1111'],
+    ].map((OC) => assessment({ OC })),
+    ...[
+      complete.slice(1),
+      [...complete, 1],
+      sparseIndicators,
+      ...[2, -1, '1', false, undefined, NaN, {}, []].map((v) => [v, 1, 1, 1]),
+    ].map((row) => assessment({ EI: [complete, row] })),
+  ];
+  for (const input of bad) {
+    assert.equal(scoreSeason(input), null, JSON.stringify(input));
+    const html = panel(input);
+    assert.match(html, /Dữ liệu thẩm định không hợp lệ/);
+    assert.doesNotMatch(
+      html,
+      /Hạng minh họa|aria-current|Không đạt|Chờ xác minh/,
+    );
+  }
+});
+
+test('all six gates and forty indicators accept 0 or null without coercion', () => {
+  for (const value of [0, null]) {
+    for (let i = 0; i < 6; i++) {
+      const input = assessment();
+      input.eligibility[i] = value;
+      const result = scoreSeason(input);
+      assert.equal(result.rank, null);
+      assert.equal(result.awaitingReview, value === null);
+    }
+    for (const group of Object.keys(assessment().groups)) {
+      for (let i = 0; i < 8; i++) {
+        const input = assessment();
+        const row = [...complete];
+        row[i % 4] = value;
+        input.groups[group][Math.floor(i / 4)] = row;
+        const result = scoreSeason(input);
+        assert.equal(result.awaitingReview, value === null);
+        assert.equal(result.rank, value === null ? null : 'A');
+        if (value === null) {
+          assert.equal(result.score, null);
+          assert.equal(result.stars, null);
+        } else assert.ok(result.score < 100 && result.score >= 96.25);
+      }
+    }
+  }
+});

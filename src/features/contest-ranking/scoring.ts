@@ -42,8 +42,42 @@ export type Assessment = {
 export type Rank = 'A' | 'B' | 'C';
 export type Rating = 1 | 2 | 3 | 4 | 5;
 
+function validIndicators(values: unknown, length: number) {
+  // Array.every alone skips holes and accepts an empty array.
+  if (!Array.isArray(values) || values.length !== length) return false;
+  for (let i = 0; i < length; i++) {
+    const value = values[i];
+    if (
+      !Object.hasOwn(values, i) ||
+      (value !== 0 && value !== 1 && value !== null)
+    )
+      return false;
+  }
+  return true;
+}
+
+function validAssessment({ eligibility, groups, reviewed }: Assessment) {
+  return (
+    typeof reviewed === 'boolean' &&
+    validIndicators(eligibility, 6) &&
+    groups !== null &&
+    typeof groups === 'object' &&
+    !Array.isArray(groups) &&
+    Object.keys(groups).length === rubric.length &&
+    rubric.every(({ id, criteria }) => {
+      const pair = groups[id];
+      return (
+        Object.hasOwn(groups, id) &&
+        Array.isArray(pair) &&
+        pair.length === criteria.length &&
+        criteria.every((_, i) => validIndicators(pair[i], 4))
+      );
+    })
+  );
+}
+
 export function scoreSeason(assessment?: Assessment) {
-  if (!assessment) return null;
+  if (!assessment || !validAssessment(assessment)) return null;
   const groups = rubric.map(({ id, criteria }) => {
     const evidence = assessment.groups[id];
     const maximum = criteria[0] + criteria[1];

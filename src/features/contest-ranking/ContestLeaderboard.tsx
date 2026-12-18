@@ -219,7 +219,13 @@ export default function ContestLeaderboard() {
                     {metrics[2][lang]}
                   </dt>
                   <dd>
-                    {expert?.rank ? (
+                    {season.assessment !== undefined && !expert ? (
+                      <span className="text-xs text-amber-200">
+                        {vi
+                          ? 'Dữ liệu thẩm định không hợp lệ'
+                          : 'Invalid assessment data'}
+                      </span>
+                    ) : expert?.rank ? (
                       <span className="inline-flex items-center gap-1.5 font-semibold">
                         <span className="rounded-md bg-sky-300/15 px-1.5 text-sky-200">
                           {expert.rank}

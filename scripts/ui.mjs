@@ -187,6 +187,44 @@ async function ideas(page) {
   assert.equal(await page.getByText('Gợi ý thử nghiệm').count(), 0);
 }
 
+async function contestRankNavigation(page) {
+  const ranking = '/leaderboard/contests?by=o-rank&q=hustly';
+  for (const target of ['.orank-crest', '.cd-stats a[href$="#o-rank"]']) {
+    await page.goto(ranking);
+    const origin = page.url();
+    await page.locator('a[href="/c/hack-at-hustly"]').click();
+    const badge = page.locator('.orank-crest');
+    await badge.waitFor();
+    assert.match(await badge.innerText(), /91,25\/100/);
+    await badge.getByText('Minh họa', { exact: true }).waitFor();
+    assert.match(
+      await page.locator('.cd-stats a[href$="#o-rank"]').innerText(),
+      /91,25\/100/,
+    );
+    assert.match(await page.locator('#o-rank').innerText(), /91,25\/100/);
+    const depth = await page.evaluate(() => globalThis.history.length);
+    await page.locator(target).press('Enter');
+    await page.waitForURL('**/c/hack-at-hustly#o-rank');
+    await page.locator('#o-rank:focus').waitFor();
+    await page.keyboard.press('Escape');
+    await page.waitForURL(origin);
+    assert.equal(await page.getByRole('searchbox').inputValue(), 'hustly');
+    assert.equal(await page.evaluate(() => globalThis.history.length), depth);
+  }
+  await page.goto('/?q=FactorZ');
+  const results = page.url();
+  await page.locator('#comp-factorz-tai-xinh-bo-mach').click();
+  await page.locator('.orank-crest').click();
+  await page.waitForURL('**/c/factorz-tai-xinh-bo-mach?q=FactorZ#o-rank');
+  await page.reload();
+  await button(page, 'Đóng').click();
+  await page.waitForURL(results);
+  console.log(
+    'PASS O-Rank precision, demo label, anchor focus, Esc and search return',
+    page.viewportSize().width,
+  );
+}
+
 async function recovery(page) {
   const api = '**/api/ai-overview';
   const answer = {
@@ -302,6 +340,7 @@ try {
     await connections(page);
     await ideas(page);
     await contestRanking(page);
+    await contestRankNavigation(page);
     await recovery(page);
     await ctx.close();
     console.log(

@@ -6,7 +6,7 @@ import {
   type Assessment,
   type scoreSeason,
 } from '../contest-ranking/scoring';
-import { RANK_COLOR } from './shared';
+import { formatRankPoints, RANK_COLOR } from './shared';
 
 function EvidenceState({
   value,
@@ -35,7 +35,7 @@ function EvidenceState({
 }
 
 export default function ORankPanel({
-  assessment,
+  assessment: input,
   expert,
   vi,
 }: {
@@ -44,12 +44,13 @@ export default function ORankPanel({
   vi: boolean;
 }) {
   // This panel currently receives only the fictional assessments from insights.ts.
+  const assessment = expert ? input : undefined;
   const l = vi ? 'vi' : 'en';
-  const fmt = (n: number) =>
-    n.toLocaleString(vi ? 'vi-VN' : 'en-US', { maximumFractionDigits: 2 });
+  const fmt = (n: number) => formatRankPoints(n, vi);
   return (
     <section
       id="o-rank"
+      tabIndex={-1}
       aria-labelledby="o-rank-title"
       className="cd-section scroll-mt-20"
     >
@@ -72,6 +73,12 @@ export default function ORankPanel({
                   ? ' · Kết quả thẩm định mô phỏng'
                   : ' · Simulated review result'}
           </>
+        ) : input !== undefined ? (
+          vi ? (
+            'Dữ liệu thẩm định không hợp lệ'
+          ) : (
+            'Invalid assessment data'
+          )
         ) : vi ? (
           'Chưa có dữ liệu thẩm định'
         ) : (
