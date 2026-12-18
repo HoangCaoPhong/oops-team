@@ -243,6 +243,27 @@ async function recovery(page) {
   );
 }
 
+async function contestReviews(page) {
+  await page.goto('/c/hack-at-hustly');
+  const dialog = page.getByRole('dialog', { name: 'HACK@HUSTLY' });
+  const reviews = dialog.getByRole('list', { name: 'Nhận xét người thi' });
+  await reviews.waitFor();
+  const [content, viewport] = await dialog.evaluate((el) => [
+    el.scrollWidth,
+    el.clientWidth,
+  ]);
+  assert.equal(content, viewport, 'reviews must not widen the contest dialog');
+  assert.ok(
+    await reviews.evaluate((el) => {
+      el.scrollTo({ left: el.scrollWidth, behavior: 'instant' });
+      const { overflowX } = globalThis.getComputedStyle(el);
+      return ['auto', 'scroll'].includes(overflowX) && el.scrollLeft > 0;
+    }),
+    'the review list must still scroll horizontally',
+  );
+  assert.equal(await dialog.evaluate((el) => el.scrollLeft), 0);
+}
+
 async function contestRanking(page) {
   await page.goto('/leaderboard?q=quang');
   await page
@@ -297,6 +318,7 @@ try {
         : route.abort(),
     );
     const page = await ctx.newPage();
+    await contestReviews(page);
     await search(page, width < 1024);
     await profile(page);
     await connections(page);
@@ -307,7 +329,7 @@ try {
     console.log(
       'PASS',
       width,
-      'search, profile, social, contest ranking, response ordering, retry and storage recovery',
+      'contest reviews, search, profile, social, contest ranking, response ordering, retry and storage recovery',
     );
   }
   assert.deepEqual(errors, []);

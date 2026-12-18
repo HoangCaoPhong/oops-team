@@ -11,7 +11,6 @@ import {
   creditedResults,
   currentYear,
   levelFor,
-  personScore,
   RESULT_VI,
   type Achievement,
 } from '../../lib/hcore';
@@ -29,9 +28,19 @@ type Entry = Profile & { relation: string; hasResult: boolean };
 
 const TOP = new Set(['Winner', '1st Runner-up', '2nd Runner-up']);
 
-function Metrics({ person, vi }: { person: Entry; vi: boolean }) {
-  const since = currentYear() - 1;
-  const credited = creditedResults(person.achievements);
+function Metrics({
+  credited,
+  vi,
+}: {
+  credited: ReturnType<typeof creditedResults>;
+  vi: boolean;
+}) {
+  const year = currentYear();
+  const since = year - 1;
+  // Re-matching winners alone would lose old titles that disambiguate IDs.
+  const sumPoints = (rows: typeof credited) =>
+    rows.reduce((sum, a) => sum + achievementPoints(a), 0);
+  const total = sumPoints(credited);
   const recent = credited.filter((a) => a.year >= since);
   const rows = [
     [vi ? 'Thành tích' : 'Results', credited.length, recent.length],
@@ -40,20 +49,14 @@ function Metrics({ person, vi }: { person: Entry; vi: boolean }) {
       credited.filter((a) => TOP.has(a.result)).length,
       recent.filter((a) => TOP.has(a.result)).length,
     ],
-    [
-      vi ? 'Điểm HCORE' : 'HCORE score',
-      personScore(person.achievements),
-      personScore(recent),
-    ],
+    [vi ? 'Điểm HCORE' : 'HCORE score', total, sumPoints(recent)],
   ] as const;
-  const years = Array.from({ length: 5 }, (_, i) => currentYear() - 4 + i);
+  const years = Array.from({ length: 5 }, (_, i) => year - 4 + i);
   const perYear = years.map((y) =>
-    credited
-      .filter((a) => a.year === y)
-      .reduce((sum, a) => sum + achievementPoints(a), 0),
+    sumPoints(credited.filter((a) => a.year === y)),
   );
   const peak = Math.max(1, ...perYear);
-  const level = levelFor(personScore(person.achievements));
+  const level = levelFor(total);
   return (
     <div className="min-w-0">
       <table className="w-full text-sm">
@@ -226,10 +229,14 @@ export default function People({
                 <p className="text-sm text-white/60">{person.school}</p>
                 {person.hasResult && (
                   <p className="mt-1 flex items-center gap-1 text-xs text-emerald-300">
-                    <BadgeCheck size={13} aria-hidden="true" />
+                    <BadgeCheck
+                      size={13}
+                      className="shrink-0"
+                      aria-hidden="true"
+                    />
                     {vi
-                      ? 'Thành tích có minh chứng đã duyệt'
-                      : 'Results backed by approved proof'}
+                      ? 'Có kết quả đã duyệt ở cuộc thi này (demo)'
+                      : 'Has an approved result in this contest (demo)'}
                   </p>
                 )}
                 <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-white/60">
@@ -269,6 +276,12 @@ export default function People({
                     const onHustly = a.competitionId
                       ? byId.get(a.competitionId)
                       : undefined;
+                    let source = vi ? 'Nhập tay' : 'Manual entry';
+                    if (onHustly) source = vi ? 'Có trên Hustly' : 'On Hustly';
+                    else if (a.competitionId?.trim())
+                      source = vi
+                        ? 'Liên kết không khả dụng'
+                        : 'Link unavailable';
                     return (
                       <tr
                         key={rowKeys[index]}
@@ -288,15 +301,7 @@ export default function People({
                           <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-white/65">
                             <TierBadge tier={a.tier} />
                             {vi ? RESULT_VI[a.result] : a.result}
-                            <span>
-                              {onHustly
-                                ? vi
-                                  ? 'Có trên Hustly'
-                                  : 'On Hustly'
-                                : vi
-                                  ? 'Ngoài Hustly'
-                                  : 'Outside Hustly'}
-                            </span>
+                            <span>{source}</span>
                           </span>
                         </td>
                         <td className="py-2.5 pl-3 text-right whitespace-nowrap text-sky-300 tabular-nums">
@@ -310,7 +315,7 @@ export default function People({
                   })}
                 </tbody>
               </table>
-              <Metrics person={person} vi={vi} />
+              <Metrics credited={results} vi={vi} />
             </div>
           </article>
         </div>

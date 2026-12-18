@@ -13,8 +13,13 @@ const vite = await createServer({
   logLevel: 'error',
 });
 after(() => vite.close());
-const { achievementRowKeys, creditedResults, personScore, submissionKey } =
-  await vite.ssrLoadModule('/src/lib/hcore.ts');
+const {
+  achievementRowKeys,
+  creditedResults,
+  currentYear,
+  personScore,
+  submissionKey,
+} = await vite.ssrLoadModule('/src/lib/hcore.ts');
 const { byId } = await vite.ssrLoadModule('/src/data/index.ts');
 const { actions, getState } = await vite.ssrLoadModule('/src/lib/store.ts');
 const { rankRows, rankOf } = await vite.ssrLoadModule(
@@ -145,6 +150,8 @@ test('a manual HCORE winner neither hides linked evidence nor creates a public c
     assert.equal(html.split(profileLink).length - 1, 1);
     assert.match(html, /Giải Nhất · 2026/);
     assert.match(html, /Hack @ Hustly 2026/);
+    assert.match(html, /Có kết quả đã duyệt ở cuộc thi này \(demo\)/);
+    assert.match(html, />Nhập tay</);
     assert.match(html, />100<\/td>/);
     assert.doesNotMatch(html, /href="\/c\/hack-at-hustly"/);
   }
@@ -158,34 +165,39 @@ test('a manual HCORE winner neither hides linked evidence nor creates a public c
     assert.doesNotMatch(html, /HCORE QA|hcore-qa/);
     assert.match(html, /Trưởng nhóm kỹ thuật/);
     assert.match(html, /href="\/u\/quang.dev\?tab=achievements"/);
-    assert.doesNotMatch(html, /Thành tích có minh chứng đã duyệt/);
+    assert.doesNotMatch(
+      html,
+      /Thành tích có minh chứng đã duyệt|Có kết quả đã duyệt/,
+    );
   }
 });
 
-test('contest detail lists each linked season once for me without publishing private or pending proof', async () => {
-  const { default: People } = await vite.ssrLoadModule(
-    '/src/features/contest-detail/People.tsx',
+const { default: People } = await vite.ssrLoadModule(
+  '/src/features/contest-detail/People.tsx',
+);
+function renderEntrants(achievements) {
+  return renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(People, {
+        competitionId: linked.competitionId,
+        entrants: [],
+        vi: false,
+        viewer: {
+          handle: 'me',
+          name: 'Local QA',
+          headline: '',
+          school: '',
+          skills: [],
+          achievements,
+        },
+      }),
+    ),
   );
-  const render = (achievements) =>
-    renderToStaticMarkup(
-      createElement(
-        MemoryRouter,
-        null,
-        createElement(People, {
-          competitionId: linked.competitionId,
-          entrants: [],
-          vi: false,
-          viewer: {
-            handle: 'me',
-            name: 'Local QA',
-            headline: '',
-            school: '',
-            skills: [],
-            achievements,
-          },
-        }),
-      ),
-    );
+}
+
+test('contest detail lists each linked season once for me without publishing private or pending proof', () => {
   const previous = {
     ...linked,
     year: 2025,
@@ -193,7 +205,7 @@ test('contest detail lists each linked season once for me without publishing pri
     proofName: 'private.pdf',
   };
   const pending = { ...linked, year: 2024, verified: false };
-  const html = render([
+  const html = renderEntrants([
     previous,
     pending,
     { ...previous, result: 'Participant' },
@@ -201,13 +213,55 @@ test('contest detail lists each linked season once for me without publishing pri
     manual,
   ]);
   assert.match(html, /href="\/u\/me\?tab=achievements"/);
+  assert.match(html, /Has an approved result in this contest \(demo\)/);
   const picker = html.split('</button>')[0];
   assert.equal(picker.split('Finalist · 2025').length - 1, 1);
   assert.equal(picker.split('Winner · 2026').length - 1, 1);
   assert.doesNotMatch(picker, /2024|Participant/);
   assert.doesNotMatch(html, /private\.pdf/);
   assert.match(html, />130<\/td>/);
-  assert.doesNotMatch(render([pending, manual]), /Local QA|href="\/u\/me/);
+  assert.doesNotMatch(
+    renderEntrants([pending, manual]),
+    /Local QA|href="\/u\/me/,
+  );
+});
+
+test('recent HCORE keeps the same credit as all results when an old ID has two titles', () => {
+  const year = currentYear();
+  const live = { ...linked, year };
+  const retired = { ...live, competitionId: 'retired' };
+  const rows = [
+    live,
+    { ...manual, year, title: live.title },
+    { ...retired, tier: 'A', result: 'Participant' },
+    { ...retired, title: 'Legacy Cup' },
+  ];
+  const metrics = (achievements) => {
+    const html = renderEntrants(achievements);
+    const row = (label) => {
+      const cells = html.split('>' + label + '</th>')[1].split('</tr>')[0];
+      return [...cells.matchAll(/<td[^>]*>(\d+)<\/td>/g)].map((m) =>
+        Number(m[1]),
+      );
+    };
+    return { counts: row('Results'), points: row('HCORE score') };
+  };
+
+  // The 15-point row keeps the title ambiguous even though Legacy Cup beats it.
+  for (const allRecent of [rows, [...rows].reverse()]) {
+    assert.equal(personScore(allRecent), 220);
+    assert.deepEqual(metrics(allRecent), {
+      counts: [3, 3],
+      points: [220, 220],
+    });
+  }
+  assert.deepEqual(metrics([...rows, { ...live, year: year - 2 }]), {
+    counts: [4, 3],
+    points: [280, 220],
+  });
+  const html = renderEntrants(rows);
+  assert.match(html, />Manual entry</);
+  assert.match(html, />Link unavailable</);
 });
 
 const profile = (...achievements) => JSON.stringify({ me: { achievements } });
