@@ -8,6 +8,12 @@ export const RANK_COLOR: Record<Rank, string> = {
   C: '#d99a6c',
 };
 
+export function formatRankPoints(score: number, vi: boolean) {
+  return score.toLocaleString(vi ? 'vi-VN' : 'en-US', {
+    maximumFractionDigits: 2,
+  });
+}
+
 export type MyReview = {
   stars: Rating;
   title: string;
