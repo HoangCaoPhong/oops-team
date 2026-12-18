@@ -1,0 +1,49 @@
+.contest-map-canvas.leaflet-container,
+.contest-map-canvas {
+  background: #8ea9b8;
+}
+
+.contest-map-pin > span {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #af3028;
+  color: white;
+  box-shadow: 0 2px 6px rgb(30 14 12 / 50%);
+  font: 700 12px/1 var(--font-sans);
+}
+
+.contest-map-pin > span::after {
+  position: absolute;
+  top: 24px;
+  left: 10px;
+  width: 0;
+  height: 0;
+  border-right: 4px solid transparent;
+  border-left: 4px solid transparent;
+  border-top: 8px solid #af3028;
+  content: '';
+}
+
+.contest-map-control {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border: 1px solid #d5dfe6;
+  border-radius: 7px;
+  background: #f8fbfd;
+  color: #182f43;
+  box-shadow: 0 1px 4px rgb(15 35 53 / 30%);
+}
+
+.contest-map-control:hover {
+  background: #e5edf4;
+}
+
+.contest-map-control:disabled {
+  color: #697582;
+}

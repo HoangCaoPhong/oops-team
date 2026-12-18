@@ -11,6 +11,7 @@ import {
 } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import CompImage from '../../components/CompImage';
+import ContestMap from '../contest-map/ContestMap';
 
 function Listing({ deadlines = false }: { deadlines?: boolean }) {
   const { t, lang } = useT();
@@ -22,7 +23,6 @@ function Listing({ deadlines = false }: { deadlines?: boolean }) {
         .filter((c) => statusAt(c) === 'Open' && !!c.deadline)
         .sort((a, b) => (a.deadline ?? '').localeCompare(b.deadline ?? ''))
     : competitions.filter((c) => c.views > 0).sort((a, b) => b.views - a.views);
-  if (!list.length) return null;
   return (
     <section className="card p-4">
       <h2 className="mb-4 text-sm font-bold">
@@ -73,6 +73,13 @@ function Listing({ deadlines = false }: { deadlines?: boolean }) {
           );
         })}
       </ul>
+      {!list.length && (
+        <p className="text-xs text-white/70">
+          {lang === 'vi'
+            ? 'Chưa có hạn nộp sắp tới.'
+            : 'No upcoming deadlines.'}
+        </p>
+      )}
       {list.length > limit ? (
         <button
           onClick={() => setExpanded(!expanded)}
@@ -172,6 +179,7 @@ export default function RightSidebar() {
           <ArrowRight size={16} />
         </Link>
       </section>
+      <ContestMap />
     </aside>
   );
 }
