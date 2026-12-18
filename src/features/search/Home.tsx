@@ -1,5 +1,5 @@
-import { useMemo, useRef } from 'react';
-import { Link, Outlet, useSearchParams } from 'react-router-dom';
+import { useMemo, useRef, useState } from 'react';
+import { Link, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Search,
   MapPin,
@@ -35,11 +35,29 @@ export default function Home() {
   const q = (params.get('q') ?? '').trim().slice(0, 200);
   const filters = useMemo(() => readFilters(params), [params]);
   const dialog = useRef<HTMLDialogElement>(null);
+  const { key } = useLocation();
+  const [draft, setDraft] = useState<{ key: string; text: string } | null>(
+    null,
+  );
+  // Moving between history entries can change only the filters, leaving q unchanged.
+  if (draft && draft.key !== key) setDraft(null);
+  const text = draft?.text ?? q;
+  const preview = text.trim();
   const searched = useMemo(() => searchCompetitions(competitions, q), [q]);
   const results = useMemo(
     () => applyFilters(searched, filters),
     [searched, filters],
   );
+  // Preview filter availability locally. Cards and AI stay on the submitted URL.
+  const filterList = useMemo(
+    () =>
+      preview === q ? searched : searchCompetitions(competitions, preview),
+    [preview, q, searched],
+  );
+  const filterCount =
+    filterList === searched
+      ? results.length
+      : applyFilters(filterList, filters).length;
   // If a sentence has no literal matches, keep all filters and let the model judge topic relevance.
   const ideas = useMemo(() => {
     if (
@@ -63,9 +81,25 @@ export default function Home() {
   const active = fields.flatMap((field) =>
     filters[field].map((value) => ({ field, value })),
   );
-  const onFilter = (next: Filters) => setParams(searchParams(q, next));
+  // The empty state belongs to the submitted search, but clearing applies the draft.
+  const showClearFilters = active.length > 0 && searched.length > 0;
+  const count = filterList.length;
+  const clearHint = vi
+    ? count
+      ? `Có ${count} kết quả nếu bỏ bộ lọc.`
+      : 'Bỏ bộ lọc vẫn không có kết quả.'
+    : count
+      ? `Clear filters to see ${count} ${count === 1 ? 'match' : 'matches'}.`
+      : 'No matches even without filters.';
+
+  function applySearch(next: Filters, value = text) {
+    const updated = searchParams(value, next);
+    const current = searchParams(q, filters, requested);
+    setDraft(null);
+    if (updated.toString() !== current.toString()) setParams(updated);
+  }
   const controls = (
-    <FiltersSidebar list={searched} f={filters} onChange={onFilter} />
+    <FiltersSidebar list={filterList} f={filters} onChange={applySearch} />
   );
   const examples = vi
     ? [
@@ -85,9 +119,7 @@ export default function Home() {
 
   function runSearch(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const input = e.currentTarget.elements.namedItem('q') as HTMLInputElement;
-    input.value = input.value.trim();
-    setParams(searchParams(input.value, filters));
+    applySearch(filters);
   }
 
   return (
@@ -114,22 +146,22 @@ export default function Home() {
         </button>
         <div className="relative min-w-0 flex-1">
           <input
-            key={q}
             name="q"
-            defaultValue={q}
+            value={text}
+            onChange={(e) => setDraft({ key, text: e.target.value })}
             placeholder={t('searchPh')}
             className="h-[42px] w-full rounded-xl border border-line bg-panel px-3 text-sm placeholder:text-white/60 sm:pl-4"
-            style={{ paddingRight: q ? 40 : 8 }}
+            style={{ paddingRight: text || q ? 40 : 8 }}
             maxLength={200}
             aria-label={t('search')}
             enterKeyHint="search"
           />
-          {q && (
+          {(text || q) && (
             <button
               type="button"
               className="absolute top-0 right-0 grid size-10 place-items-center"
               aria-label={vi ? 'Xoá từ khoá' : 'Clear search'}
-              onClick={() => setParams(searchParams('', filters))}
+              onClick={() => applySearch(filters, '')}
             >
               <X size={16} />
             </button>
@@ -154,7 +186,7 @@ export default function Home() {
                 filterLabel(field, value, lang)
               }
               onClick={() =>
-                onFilter({
+                applySearch({
                   ...filters,
                   [field]: filters[field].filter((v) => v !== value),
                 })
@@ -164,7 +196,7 @@ export default function Home() {
             </button>
           ))}
           <button
-            onClick={() => onFilter(emptyFilters)}
+            onClick={() => applySearch(emptyFilters)}
             className="px-2 text-sm text-brand lg:hidden"
           >
             {t('clear')}
@@ -186,10 +218,15 @@ export default function Home() {
           >
             <X size={20} />
           </button>
-          <button className="btn-white min-h-10 px-4 text-sm">
+          <button
+            className="btn-white min-h-10 px-4 text-sm"
+            onClick={() => {
+              if (preview !== q) applySearch(filters);
+            }}
+          >
             {vi
-              ? 'Xem ' + results.length + ' kết quả'
-              : 'Show results (' + results.length + ')'}
+              ? 'Xem ' + filterCount + ' kết quả'
+              : 'Show results (' + filterCount + ')'}
           </button>
         </form>
         {controls}
@@ -252,10 +289,8 @@ export default function Home() {
             <div className="card space-y-4 px-5 py-10 text-center">
               <SearchX className="mx-auto text-white/50" size={32} />
               <p className="text-white/75">
-                {active.length && searched.length
-                  ? vi
-                    ? 'Có ' + searched.length + ' kết quả nếu bỏ bộ lọc.'
-                    : 'Clear filters to see ' + searched.length + ' matches.'
+                {showClearFilters
+                  ? clearHint
                   : vi
                     ? 'Thử từ khoá ngắn hơn hoặc tìm theo lĩnh vực.'
                     : 'Try a shorter search or a subject.'}
@@ -263,15 +298,10 @@ export default function Home() {
               <button
                 className="btn-white min-h-11 px-5 text-sm"
                 onClick={() =>
-                  setParams(
-                    searchParams(
-                      active.length && searched.length ? q : '',
-                      emptyFilters,
-                    ),
-                  )
+                  showClearFilters ? applySearch(emptyFilters) : setParams({})
                 }
               >
-                {active.length && searched.length
+                {showClearFilters
                   ? t('clear')
                   : vi
                     ? 'Xem tất cả cuộc thi'
