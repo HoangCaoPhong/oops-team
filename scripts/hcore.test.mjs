@@ -135,9 +135,9 @@ test('a manual HCORE winner neither hides linked evidence nor creates a public c
   assert.equal(alumniCount(), 0);
 });
 
-test('HCORE blocks new copies both ways and retains existing rows across writes', (t) => {
-  const profile = (...achievements) => JSON.stringify({ me: { achievements } });
-  let saved = profile(linked);
+const profile = (...achievements) => JSON.stringify({ me: { achievements } });
+function savedProfile(t) {
+  let saved;
   const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
@@ -152,23 +152,152 @@ test('HCORE blocks new copies both ways and retains existing rows across writes'
     if (storage) Object.defineProperty(globalThis, 'localStorage', storage);
     else delete globalThis.localStorage;
   });
+  return {
+    load: (...rows) => {
+      saved = profile(...rows);
+    },
+    rows: () => JSON.parse(saved).me.achievements,
+  };
+}
+
+test('HCORE blocks new copies both ways and retains existing rows across writes', (t) => {
+  const saved = savedProfile(t);
+  saved.load(linked);
   assert.equal(actions.addResult(manual), false);
-  saved = profile(manual);
+  saved.load(manual);
   assert.equal(actions.addResult(linked), false);
-  saved = profile(linked, { ...manual, competitionId: undefined });
+  saved.load(linked, { ...manual, competitionId: undefined });
   assert.equal(actions.addResult(manual), false);
-  assert.equal(JSON.parse(saved).me.achievements.length, 2);
+  assert.equal(saved.rows().length, 2);
   const row = rankRows(getState().me).find((person) => person.isMe);
   assert.equal(row.score, 100);
   assert.equal(row.verifiedCount, 1);
   assert.equal(actions.addResult({ ...linked, year: 2025 }), true);
   assert.equal(personScore(getState().me.achievements), 100);
   assert.deepEqual(
-    JSON.parse(saved).me.achievements.map((a) => [a.title, a.tier, a.verified]),
+    saved.rows().map((a) => [a.title, a.tier, a.verified]),
     [
       [linked.title, 'B', true],
       [manual.title, 'A', true],
       [linked.title, 'B', false],
     ],
   );
+});
+
+for (const id of ['acsl-2026-2027', 'diamond-challenge-2026-2027']) {
+  test(`HCORE matches only the full season of ${id} in either order`, (t) => {
+    const saved = savedProfile(t);
+    const title = byId.get(id).title;
+    const entry = { ...manual, title, competitionId: id };
+    for (const season of ['2026-2027', '2026 – 2027', '2026\u00a0—  2027']) {
+      const typed = { ...manual, title: title.replace('2026–2027', season) };
+      for (const [first, second] of [
+        [entry, typed],
+        [typed, entry],
+      ]) {
+        assert.equal(personScore([first, second]), 100);
+        saved.load(first);
+        assert.equal(actions.addResult(second), false);
+      }
+    }
+    for (const season of ['2025-2026', '2026', '']) {
+      assert.equal(
+        personScore([
+          entry,
+          { ...manual, title: title.replace('2026–2027', season) },
+        ]),
+        200,
+      );
+    }
+    assert.equal(
+      personScore([entry, { ...manual, title: 'ACSL 2026-2027' }]),
+      200,
+    );
+    assert.equal(
+      personScore([entry, { ...manual, title, year: undefined }]),
+      100,
+    );
+    assert.equal(personScore([entry, { ...entry, year: 2025 }]), 200);
+  });
+}
+
+test('HCORE preserves ambiguity when an ID survives only in the profile', (t) => {
+  const retired = { ...linked, competitionId: 'retired' };
+  const saved = savedProfile(t);
+  for (const rows of [
+    [linked, retired, manual],
+    [manual, retired, linked],
+  ]) {
+    assert.equal(personScore(rows), 220);
+    saved.load(...rows.slice(0, 2));
+    assert.equal(actions.addResult(rows[2]), true);
+  }
+  assert.equal(personScore([linked, manual]), 100);
+  assert.equal(
+    personScore([linked, { ...retired, verified: false }, manual]),
+    160,
+  );
+  assert.equal(
+    personScore([linked, { ...retired, title: 'Other Cup' }, manual]),
+    160,
+  );
+});
+
+test('HCORE retains unnamed legacy rows without assigning unsupported points', (t) => {
+  const blank = { ...manual, title: '  ', competitionId: undefined };
+  const saved = savedProfile(t);
+  saved.load(
+    blank,
+    { ...blank, title: undefined },
+    { ...blank, competitionId: 'unknown' },
+  );
+  actions.setLang('vi');
+  assert.equal(personScore(saved.rows()), 0);
+  assert.equal(saved.rows().length, 3);
+  assert.equal(
+    personScore([{ ...blank, competitionId: null, verified: false }]),
+    0,
+  );
+  assert.equal(personScore([{ ...linked, title: '' }]), 60);
+});
+
+test('HCORE repairs legacy IDs before proof, approval and removal in either order', (t) => {
+  const saved = savedProfile(t);
+  const original = { ...linked, id: 'legacy-0', verified: false };
+  const missing = { ...manual, title: 'Local Cup', verified: false };
+  for (const rows of [
+    [missing, original],
+    [original, missing],
+  ]) {
+    saved.load(...rows);
+    actions.setLang('vi');
+    const id = saved.rows().find((a) => a.title === missing.title).id;
+    assert.notEqual(id, original.id);
+    actions.approveDemo(id);
+    assert.equal(personScore(saved.rows()), 0);
+    actions.attachProof(id, 'sample.pdf');
+    saved.load(...saved.rows());
+    actions.approveDemo(id);
+    assert.deepEqual(
+      saved.rows().find((a) => a.id === original.id),
+      original,
+    );
+    assert.equal(personScore(saved.rows()), 100);
+    actions.removeResult(id);
+    assert.deepEqual(saved.rows(), [original]);
+  }
+  saved.load(original, { ...missing, id: original.id }, { ...missing, id: '' });
+  actions.setLang('vi');
+  assert.equal(new Set(saved.rows().map((a) => a.id)).size, 3);
+  assert.ok(saved.rows().every((a) => a.id));
+  const repaired = saved.rows()[1].id;
+  actions.attachProof(repaired, 'second.pdf');
+  actions.approveDemo(repaired);
+  assert.deepEqual(
+    saved.rows().map((a) => a.verified),
+    [false, true, false],
+  );
+  actions.removeResult(repaired);
+  assert.equal(saved.rows().length, 2);
+  assert.deepEqual(saved.rows()[0], original);
 });

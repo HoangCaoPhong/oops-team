@@ -61,6 +61,7 @@ export interface Achievement {
 export function achievementPoints(a: Achievement): number {
   if (
     !a.verified ||
+    (!a.title?.trim() && !byId.has(a.competitionId?.trim() ?? '')) ||
     !Number.isInteger(a.year) ||
     a.year > currentYear() ||
     a.year < 2015
@@ -78,15 +79,17 @@ function resultTitle(title: string) {
     .trim()
     .toLowerCase()
     .replace(/\s+/g, ' ')
+    .replace(/\b((?:19|20)\d{2})\s*[-‐‑‒–—−]\s*((?:19|20)\d{2})\b/g, '$1-$2')
     .replace(/\s*@\s*/g, '@');
 }
 
 export function achievementKey(
   a: Pick<Achievement, 'year' | 'title' | 'competitionId'>,
+  profile: readonly Achievement[] = [],
 ) {
   const id = a.competitionId?.trim();
   if (id) return `${a.year}/id/${id}`;
-  const name = resultTitle(a.title);
+  const name = resultTitle(a.title ?? '');
   if (!name) return null;
   // Only a full catalog title may repeat the declared year as a suffix.
   const matches = [...byId.values()].filter((c) => {
@@ -96,9 +99,18 @@ export function achievementKey(
     return name === title || name === `${title} ${a.year}`;
   });
   if (matches.length > 1) return null;
-  return matches.length === 1
-    ? `${a.year}/id/${matches[0].id}`
-    : `${a.year}/name/${name}`;
+  if (!matches.length) return `${a.year}/name/${name}`;
+  // A retired ID in this profile can still contradict a unique live match.
+  const match = matches[0];
+  const title = resultTitle(match.title);
+  for (const row of profile) {
+    const prior = row.competitionId?.trim();
+    if (!prior || prior === match.id || row.year !== a.year) continue;
+    const saved = resultTitle(row.title ?? '');
+    if (saved === name || saved === title || saved === `${title} ${a.year}`)
+      return null;
+  }
+  return `${a.year}/id/${match.id}`;
 }
 
 // Preserve old records but credit only the best verified result for a competition in a given year.
@@ -108,7 +120,7 @@ export function creditedResults(list: Achievement[]) {
     const points = achievementPoints(a);
     if (!points) continue;
     // Unresolved collisions stay separate, including two manual rows.
-    const key = achievementKey(a) ?? a;
+    const key = achievementKey(a, list) ?? a;
     const prev = best.get(key);
     const previousPoints = prev ? achievementPoints(prev) : 0;
     if (

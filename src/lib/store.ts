@@ -89,20 +89,36 @@ function hydrate(raw: string): State {
   me.skills = strings(profile.skills);
   me.openToRecruiters = profile.openToRecruiters === true;
   if (Array.isArray(profile.achievements)) {
+    // Reserve saved IDs before assigning any missing or repeated row IDs.
+    const reserved = new Set(
+      profile.achievements.map((a: MyAchievement) => a?.id),
+    );
+    const used = new Set<string>();
+    let next = 0;
+    function rowId(id: string) {
+      if (typeof id !== 'string' || !id.trim() || used.has(id)) {
+        do {
+          id = 'legacy-' + next++;
+        } while (reserved.has(id));
+      }
+      used.add(id);
+      return id;
+    }
     me.achievements = profile.achievements
       .filter(
         (a: MyAchievement) =>
           a &&
-          typeof a.title === 'string' &&
+          (a.title == null || typeof a.title === 'string') &&
           (a.competitionId == null || typeof a.competitionId === 'string') &&
           ['A', 'B', 'C'].includes(a.tier) &&
           RESULTS.includes(a.result) &&
           Number.isInteger(a.year),
       )
-      .map((a: MyAchievement, i: number) => ({
+      .map((a: MyAchievement) => ({
         ...a,
+        title: a.title ?? '',
         competitionId: a.competitionId?.trim() || null,
-        id: typeof a.id === 'string' ? a.id : 'legacy-' + i,
+        id: rowId(a.id),
         verified: a.verified === true,
         proofName: typeof a.proofName === 'string' ? a.proofName : undefined,
       }));
@@ -290,16 +306,20 @@ export const actions = {
     setState((s) => ({ ...s, me: { ...s.me, ...patch } })),
   addResult: (result: Omit<MyAchievement, 'id' | 'verified'>) => {
     const row = { ...result, id: localId(), verified: false };
-    const key = achievementKey(row);
-    editResults((list) =>
-      !row.title.trim() ||
-      !Number.isInteger(row.year) ||
-      row.year > currentYear() ||
-      row.year < 2015 ||
-      (key !== null && list.some((a) => achievementKey(a) === key))
+    editResults((list) => {
+      if (
+        !row.title.trim() ||
+        !Number.isInteger(row.year) ||
+        row.year > currentYear() ||
+        row.year < 2015
+      )
+        return list;
+      const next = [...list, row];
+      const key = achievementKey(row, next);
+      return key !== null && list.some((a) => achievementKey(a, next) === key)
         ? list
-        : [...list, row],
-    );
+        : next;
+    });
     return state.me.achievements.includes(row);
   },
   attachProof: (id: string, proofName: string) =>
