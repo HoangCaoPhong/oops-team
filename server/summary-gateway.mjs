@@ -138,7 +138,8 @@ export function createSummaryGateway({ enabled, verify, store } = {}) {
       )
         return denied;
       const expiresAt = identity.expiresAt;
-      const eligible = () => Date.now() < expiresAt && valid();
+      const authorized = () => Date.now() < expiresAt;
+      const eligible = () => authorized() && valid();
       if (!eligible()) return denied;
       const subject = digest(identity.subject);
       const id = digest(JSON.stringify([subject, key]));
@@ -175,14 +176,15 @@ export function createSummaryGateway({ enabled, verify, store } = {}) {
           flight.controller.abort();
         }
       });
-      if (callerSignal.aborted || Date.now() >= expiresAt) return denied;
+      if (callerSignal.aborted || !authorized()) return denied;
       // Even a timely ACK can arrive after a short cooldown has expired.
       // A settled ticket's delay is relative to the commit, not the response.
       if (!signal.aborted && !(flight.ticket && result.cooldownMs))
         return result;
-      if (!valid()) return denied;
-      // A delayed reservation can use the last slot without dispatching.
-      if (!flight.ticket) return flight.confirmedFallback ?? timeout;
+      // The catalog cutoff gates dispatch and caching, not a provider's
+      // committed cooldown. Only read back tickets that reached the provider.
+      if (!flight.ticket)
+        return valid() ? (flight.confirmedFallback ?? timeout) : denied;
       if (!flight.settlementNote)
         return flight.timedOut ? providerTimeout : timeout;
 
@@ -193,7 +195,7 @@ export function createSummaryGateway({ enabled, verify, store } = {}) {
         settlementStatus(store, flight.ticket, subject),
         check,
       ).catch(() => flight.confirmedFallback ?? denied);
-      if (callerSignal.aborted || !eligible()) return denied;
+      if (callerSignal.aborted || !authorized()) return denied;
       if (check.aborted || !status)
         return flight.confirmedFallback ?? providerTimeout;
       if (status.note) return status;

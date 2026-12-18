@@ -818,38 +818,107 @@ for (const status of [429, 200]) {
   });
 }
 
-test('an HTTP-date without Date does not restart after a slow body', async (t) => {
-  const ui = retryPanel(t);
-  const body = Promise.withResolvers();
-  const start = Date.parse('2026-12-19T09:00:00Z');
-  let elapsed = 0;
-  Date.now.mock.mockImplementation(() => start + elapsed);
-  t.mock.method(performance, 'now', () => elapsed);
-  const advance = (ms) => {
-    elapsed += ms;
-    t.mock.timers.tick(ms);
-  };
-  const fetch = t.mock.method(globalThis, 'fetch', () => ({
-    ok: true,
-    headers: new Headers({
-      'retry-after': new Date(start + 30_000).toUTCString(),
-    }),
-    json: () => body.promise,
-  }));
-  ui.render('Diamond');
-  await flush();
-  advance(10_000);
-  body.resolve({ source: 'mock', note: 'rate-limited', picks: [] });
-  await flush();
-  advance(19_999);
-  ui.render('Diamond');
-  assert.equal(ui.retry(), undefined);
-  ui.submit();
-  advance(1);
-  ui.render('Diamond');
-  assert.equal(typeof ui.retry(), 'function');
-  assert.equal(fetch.mock.callCount(), 1);
-});
+for (const status of [429, 503]) {
+  test(`midnight during a ${status} keeps the committed Retry-After for Retry and Enter`, async (t) => {
+    const ui = retryPanel(t);
+    const store = fakeStore();
+    const start = Date.parse('2026-12-19T23:59:59+07:00');
+    Date.now.mock.mockImplementation(() => start + store.now);
+    t.mock.method(performance, 'now', () => store.now);
+    const advance = (ms) => {
+      store.now += ms;
+      t.mock.timers.tick(ms);
+    };
+    process.env.AI_PROVIDER = 'openai';
+    t.after(() => {
+      delete process.env.AI_PROVIDER;
+    });
+    const app = instance(store, { openai: fakeOpenAI() });
+    const hints = [];
+    let calls = 0;
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      if (url === '/api/ai-overview') {
+        const response = await app.post(JSON.parse(options.body));
+        hints.push(response.headers.get('retry-after'));
+        return response;
+      }
+      if (++calls === 1) advance(2_000);
+      return new Response(null, { status, headers: { 'retry-after': '180' } });
+    });
+    const render = () => ui.render('Marketing');
+    render();
+    await flush();
+    assert.equal(store.state.cooldownUntil - store.now, 180_000);
+    assert.deepEqual(hints, ['180']);
+    assert.match(
+      render(),
+      status === 429 ? /Đã đạt giới hạn/ : /tạm thời không khả dụng/,
+    );
+    advance(179_999);
+    render();
+    assert.equal(ui.retry(), undefined);
+    ui.submit();
+    render();
+    await flush();
+    assert.equal(hints.length, 1);
+    advance(1);
+    assert.match(render(), /Bạn có thể thử lại ngay/);
+    assert.equal(calls, 1);
+    ui.retry()();
+    ui.submit();
+    render();
+    await flush();
+    assert.deepEqual([hints.length, calls, store.state.sequence], [2, 2, 2]);
+  });
+}
+
+for (const jump of [0, 60_000, -60_000]) {
+  test(`an HTTP-date without Date survives a slow body and a ${jump}ms wall clock jump`, async (t) => {
+    const ui = retryPanel(t);
+    const body = Promise.withResolvers();
+    const start = Date.parse('2026-12-19T09:00:00Z');
+    let elapsed = 0;
+    Date.now.mock.mockImplementation(
+      () => start + elapsed + (elapsed >= 10_000 ? jump : 0),
+    );
+    t.mock.method(performance, 'now', () => elapsed);
+    const advance = (ms) => {
+      elapsed += ms;
+      t.mock.timers.tick(ms);
+    };
+    const fetch = t.mock.method(globalThis, 'fetch', () => ({
+      ok: true,
+      headers: new Headers({
+        'retry-after': new Date(start + 30_000).toUTCString(),
+      }),
+      json: () => body.promise,
+    }));
+    ui.render('Diamond');
+    await flush();
+    advance(10_000);
+    body.resolve({ source: 'mock', note: 'rate-limited', picks: [] });
+    await flush();
+    ui.render('Diamond');
+    ui.submit();
+    ui.render('Diamond');
+    await flush();
+    assert.equal(fetch.mock.callCount(), 1, 'Enter at 10s');
+    assert.equal(ui.retry(), undefined);
+    advance(19_999);
+    ui.render('Diamond');
+    assert.equal(ui.retry(), undefined);
+    ui.submit();
+    advance(1);
+    ui.render('Diamond');
+    assert.equal(typeof ui.retry(), 'function');
+    assert.equal(fetch.mock.callCount(), 1);
+    ui.retry()();
+    ui.submit();
+    ui.render('Diamond');
+    await flush();
+    assert.equal(fetch.mock.callCount(), 2);
+  });
+}
 
 for (const single of [true, false]) {
   test(

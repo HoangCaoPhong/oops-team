@@ -174,14 +174,13 @@ function Overview({
       ? (failures.get(payload) ?? historyFailure())
       : undefined;
     const entry = window.history?.state?.key;
-    let headers: Headers | undefined;
+    let delay: number | undefined;
+    let retryAt: number | undefined;
     function remember(note: string) {
-      // Resolve absolute HTTP dates when the body finishes, including errors.
-      const ms =
-        note === 'quota-exhausted'
-          ? undefined
-          : (retryDelayMs(headers) ??
-            (note === 'rate-limited' ? 60_000 : undefined));
+      let ms = delay ?? (note === 'rate-limited' ? 60_000 : undefined);
+      if (retryAt !== undefined)
+        ms = Math.max(0, Math.ceil(retryAt - performance.now()));
+      if (note === 'quota-exhausted') ms = undefined;
       failures.set(payload, {
         note,
         until: ms === undefined ? undefined : performance.now() + ms,
@@ -245,8 +244,12 @@ function Overview({
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        // Keep the server's delay even if decoding or validating the body fails.
-        headers = response.headers;
+        // Anchor HTTP dates once at receipt. Decoding counts toward the
+        // deadline, but a device clock adjustment must not move it.
+        delay = retryDelayMs(response.headers);
+        const hint = response.headers?.get?.('retry-after')?.trim();
+        if (delay !== undefined && hint && !/^\d+$/.test(hint))
+          retryAt = performance.now() + delay;
         if (!response.ok) {
           const note =
             response.status === 429
