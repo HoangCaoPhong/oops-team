@@ -38,10 +38,18 @@ test('roadmap offers a key-free path and validates the bounded input', async (t)
 
 test('model receives categories only and can choose only from the allowed questions and priorities', async (t) => {
   const previous = process.env.AI_PROVIDER;
-  process.env.AI_PROVIDER = 'ollama';
+  const previousKey = process.env.GEMINI_API_KEY;
+  const previousModel = process.env.GEMINI_MODEL;
+  process.env.AI_PROVIDER = 'gemini';
+  process.env.GEMINI_API_KEY = 'test-roadmap-key';
+  process.env.GEMINI_MODEL = 'gemini-3.5-flash-lite';
   t.after(() => {
     if (previous === undefined) delete process.env.AI_PROVIDER;
     else process.env.AI_PROVIDER = previous;
+    if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = previousKey;
+    if (previousModel === undefined) delete process.env.GEMINI_MODEL;
+    else process.env.GEMINI_MODEL = previousModel;
   });
   const requests = [];
   const outputs = [
@@ -63,11 +71,19 @@ test('model receives categories only and can choose only from the allowed questi
     },
   ];
   t.mock.method(globalThis, 'fetch', (url, options) => {
-    assert.equal(url, 'http://127.0.0.1:11434/api/chat');
+    assert.equal(
+      url,
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
+    );
+    assert.equal(options.headers['x-goog-api-key'], 'test-roadmap-key');
     requests.push(JSON.parse(options.body));
     return Response.json({
-      done: true,
-      message: { content: JSON.stringify(outputs.shift()) },
+      candidates: [
+        {
+          finishReason: 'STOP',
+          content: { parts: [{ text: JSON.stringify(outputs.shift()) }] },
+        },
+      ],
     });
   });
 

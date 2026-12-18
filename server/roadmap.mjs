@@ -1,4 +1,4 @@
-import Anthropic from '@anthropic-ai/sdk';
+import { configuredProvider, generateStructured } from './modelProvider.mjs';
 import questions from '../src/features/roadmap/questions.json' with { type: 'json' };
 
 const skills = ['python', 'sql', 'stats', 'ml'];
@@ -45,49 +45,6 @@ const assessmentSchema = {
   },
 };
 
-async function callModel(provider, system, payload, schema) {
-  const content = JSON.stringify(payload);
-  if (provider === 'ollama') {
-    const response = await fetch('http://127.0.0.1:11434/api/chat', {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(20_000),
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: process.env.ROADMAP_AI_MODEL || 'qwen3:4b',
-        stream: false,
-        think: false,
-        format: schema,
-        options: { temperature: 0, num_predict: 280, num_ctx: 4096 },
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content },
-        ],
-      }),
-    });
-    if (!response.ok) throw new Error('Model unavailable');
-    const output = await response.json();
-    if (!output.done) throw new Error('Incomplete model output');
-    return JSON.parse(output.message.content);
-  }
-  const client = new Anthropic({ timeout: 18_000, maxRetries: 0 });
-  const response = await client.messages.create({
-    model: process.env.AI_MODEL,
-    max_tokens: 500,
-    output_config: { format: { type: 'json_schema', schema } },
-    system,
-    messages: [{ role: 'user', content }],
-  });
-  if (response.stop_reason !== 'end_turn')
-    throw new Error('Incomplete model output');
-  return JSON.parse(
-    response.content
-      .filter(({ type }) => type === 'text')
-      .map(({ text }) => text)
-      .join(''),
-  );
-}
-
 function validList(value, allowed, min = 0) {
   return (
     Array.isArray(value) &&
@@ -122,18 +79,8 @@ export async function generateRoadmap(body, ip = 'local') {
     return { status: 400, json: { error: 'Invalid roadmap request' } };
 
   const fallback = { status: 200, json: { source: 'rules' } };
-  const provider = process.env.AI_PROVIDER;
-  if (
-    !(
-      provider === 'ollama' ||
-      (provider === 'anthropic' &&
-        process.env.ANTHROPIC_API_KEY &&
-        process.env.AI_MODEL)
-    ) ||
-    active >= 3 ||
-    !allowRequest(ip)
-  )
-    return fallback;
+  const provider = configuredProvider();
+  if (!provider || active >= 3 || !allowRequest(ip)) return fallback;
 
   const contexts = {
     lang,
@@ -147,10 +94,9 @@ export async function generateRoadmap(body, ip = 'local') {
   active++;
   try {
     if (assessment) {
-      const result = await callModel(
-        provider,
-        `Customize a Data Science Intern quiz. For each skill key, return the ID of one question to skip, leaving the two most relevant variants. Write one short practical reflection question in ${language}. Omit answers and links.`,
-        {
+      const result = await generateStructured(provider, {
+        system: `Customize a Data Science Intern quiz. For each skill key, return the ID of one question to skip, leaving the two most relevant variants. Write one short practical reflection question in ${language}. Omit answers and links.`,
+        input: {
           ...contexts,
           pool: Object.fromEntries(
             skills.map((skill) => [
@@ -159,8 +105,8 @@ export async function generateRoadmap(body, ip = 'local') {
             ]),
           ),
         },
-        assessmentSchema,
-      );
+        schema: assessmentSchema,
+      });
       if (
         !skills.every((skill) =>
           questionGroups[skill].some(({ id }) => id === result?.[skill]),
@@ -177,11 +123,10 @@ export async function generateRoadmap(body, ip = 'local') {
       };
     }
 
-    const result = await callModel(
-      provider,
-      `Choose which skill gap the learner should address first, using only the supplied priority skills. Then give one short, concrete study or competition practice task for that skill in ${language}, suited to their work style. Do not infer competence from CV mentions, include links, invent courses, or estimate job readiness.`,
-      { ...contexts, priorities },
-      {
+    const result = await generateStructured(provider, {
+      system: `Choose which skill gap the learner should address first, using only the supplied priority skills. Then give one short, concrete study or competition practice task for that skill in ${language}, suited to their work style. Do not infer competence from CV mentions, include links, invent courses, or estimate job readiness.`,
+      input: { ...contexts, priorities },
+      schema: {
         type: 'object',
         additionalProperties: false,
         required: ['priority', 'action'],
@@ -190,7 +135,7 @@ export async function generateRoadmap(body, ip = 'local') {
           action: { type: 'string' },
         },
       },
-    );
+    });
     if (!priorities.includes(result?.priority) || !safeText(result.action))
       return fallback;
     return {

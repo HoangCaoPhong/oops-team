@@ -39,7 +39,8 @@ export default defineConfig(({ mode }) => {
     'AI_PROVIDER',
     'ANTHROPIC_API_KEY',
     'AI_MODEL',
-    'ROADMAP_AI_MODEL',
+    'GEMINI_API_KEY',
+    'GEMINI_MODEL',
   ])
     if (env[k] && !process.env[k]) process.env[k] = env[k];
   return {
