@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { Link, Outlet, useSearchParams } from 'react-router-dom';
 import {
   Search,
+  MapPin,
   SearchX,
   Funnel,
   ChevronLeft,
@@ -194,7 +195,14 @@ export default function Home() {
         {controls}
       </dialog>
 
-      <div className="grid min-w-0 gap-6 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_290px]">
+      <a
+        href="#contest-map"
+        className="mb-4 inline-flex min-h-9 items-center gap-2 rounded-lg border border-line px-3 text-sm text-sky-300 hover:bg-white/5 lg:hidden"
+      >
+        <MapPin size={16} aria-hidden="true" />
+        {vi ? 'Bản đồ cuộc thi' : 'Competition map'}
+      </a>
+      <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[clamp(185px,17vw,220px)_minmax(0,1fr)_clamp(245px,22vw,290px)] xl:grid-cols-[240px_minmax(0,1fr)_290px]">
         <div className="hidden lg:block">{controls}</div>
         <section
           aria-label={vi ? 'Kết quả tìm kiếm' : 'Search results'}
@@ -333,7 +341,7 @@ export default function Home() {
             </nav>
           )}
         </section>
-        <div className="hidden xl:block">
+        <div className="min-w-0">
           <RightSidebar />
         </div>
       </div>

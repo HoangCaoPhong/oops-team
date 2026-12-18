@@ -34,6 +34,10 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss(), aiOverviewDevApi()],
     build: {
       assetsInlineLimit: env.VITE_ROUTER === 'memory' ? Infinity : undefined,
+      rolldownOptions:
+        env.VITE_ROUTER === 'memory'
+          ? { output: { codeSplitting: false } }
+          : undefined,
     },
   };
 });
