@@ -529,7 +529,7 @@ export default function Ratings({
               onClick={() => setTab(id)}
               className={`min-h-9 rounded-full px-4 ${tab === id ? 'bg-white text-black' : 'text-white/75 hover:text-white'}`}
             >
-              {label} <span className="tabular-nums opacity-60">{count}</span>
+              {label} <span className="tabular-nums">{count}</span>
             </button>
           ))}
         </div>

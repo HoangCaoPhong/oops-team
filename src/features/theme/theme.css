@@ -1,0 +1,277 @@
+.theme-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 3px;
+  width: 48px;
+  height: 44px;
+  border: 1px solid rgb(255 255 255 / 35%);
+  border-radius: 999px;
+  background: rgb(10 11 13 / 34%);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* The desktop navigation first appears at 64rem. Leave room for its links. */
+@media (width < 40rem), (64rem <= width < 70rem) {
+  .theme-picker span {
+    display: none;
+  }
+}
+
+@media (40rem <= width < 64rem), (width >= 70rem) {
+  .theme-picker {
+    width: 120px;
+    height: 36px;
+    gap: 7px;
+  }
+}
+
+.theme-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+}
+
+.theme-picker:hover {
+  border-color: currentColor;
+}
+.theme-picker:has(:focus-visible) {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 3px;
+}
+
+/* On mobile the menu is positioned against the full sticky header, including the warning. */
+@media (width < 64rem) {
+  /* Leave a row for either the menu actions or the page after Escape. */
+  .menu-open,
+  header:has(#theme-warning) {
+    --bar-height: min(4rem, 64px);
+  }
+  #theme-warning {
+    max-height: calc(100dvh - var(--bar-height) - 3rem);
+    overflow-y: auto;
+  }
+  .menu-open #theme-warning {
+    overscroll-behavior: contain;
+  }
+
+  #site-nav {
+    max-height: calc(100dvh - 100%);
+  }
+
+  @media (height < 25rem) {
+    /* The closed header must scroll away instead of covering focused content. */
+    header:has(#theme-warning):not(.menu-open) {
+      position: relative;
+    }
+    #site-nav {
+      padding-bottom: 0.375rem;
+    }
+  }
+}
+
+/* Keep outlined rating stars and muted actions legible on both palettes. */
+@layer utilities {
+  [class~='text-white/25'],
+  [class~='text-white/30'],
+  [class~='text-white/40'] {
+    color: var(--color-muted);
+  }
+}
+
+/* The existing Tailwind palette uses white with opacity for foregrounds,
+   dividers and selected controls. Keep fixed artwork on its own palette. */
+:root[data-theme='light'] {
+  --color-ink: #f5f7fc;
+  --color-panel: #fff;
+  --color-panel-2: #edf1fa;
+  --color-line: #ced6e5;
+  --color-muted: #4d5c74;
+  --rank-strength: 47%;
+  --color-white: #0b172c;
+  --color-brand: #174cb2;
+  --color-sky-200: #064a77;
+  --color-sky-300: #065786;
+  --color-violet-300: #6741ad;
+  --color-blue-100: #183465;
+  --color-blue-200: #163b76;
+  --color-blue-300: var(--color-brand);
+  --color-blue-400: #1b51a8;
+  --color-slate-100: #142342;
+  --color-slate-300: #354768;
+  --color-zinc-300: #3f4654;
+  --color-zinc-200: #283957;
+  --color-amber-100: #643200;
+  --color-amber-200: #733a04;
+  --color-amber-300: #804000;
+  --color-emerald-200: #00523f;
+  --color-emerald-300: #006044;
+  --color-green-300: #095828;
+  --color-green-400: #0d652e;
+  --color-rose-200: #831137;
+  --color-rose-300: #a11440;
+  --color-red-300: #ac1829;
+  --color-pink-400: #aa135d;
+
+  /* Only these Study labels sit on the page. Cards and lessons stay dark. */
+  .study-catalog-heading h2 {
+    color: var(--color-white);
+  }
+  .study-catalog-heading p,
+  .study-count {
+    color: var(--color-muted);
+  }
+  .study-course > .study-text-link {
+    color: var(--color-brand);
+  }
+
+  .hero-glow {
+    background:
+      radial-gradient(1000px 330px at 16% -10px, #cce6ff, transparent 72%),
+      radial-gradient(1400px 330px at 58% -40px, #ded6ff, transparent 75%),
+      radial-gradient(900px 360px at 96% -50px, #d4e2ff, transparent 80%);
+  }
+  .theme-picker {
+    background: rgb(255 255 255 / 75%);
+    border-color: #60708a;
+  }
+  .theme-picker:hover,
+  .btn-ghost:hover {
+    background: var(--color-panel);
+    border-color: var(--color-brand);
+  }
+  .hustly-logo {
+    filter: brightness(0.2);
+  }
+  .profile-cover,
+  .orank-crest,
+  .text-white[aria-hidden],
+  [class~='bg-[#008326]'],
+  [class~='bg-[#17232e]/95'] {
+    --color-white: #fff;
+    --color-sky-200: #b8e8ff;
+    color: white;
+  }
+  .btn-white {
+    background: #152848;
+    color: white;
+  }
+  .btn-white:hover {
+    background: #253e69;
+  }
+  .text-black,
+  [class~='aria-pressed:text-black'][aria-pressed='true'] {
+    color: white;
+  }
+  :focus-visible:not(:where(.study *)),
+  .study-filters button:focus-visible,
+  .study-course > .study-text-link:focus-visible {
+    outline-color: var(--color-brand);
+  }
+  .input,
+  input[name='q'],
+  form.rounded-full,
+  input[type='checkbox']:not(:checked) {
+    border-color: #60708a;
+  }
+  input[type='checkbox'] {
+    accent-color: var(--color-brand);
+  }
+  input[type='checkbox']:not(:checked) {
+    background: white;
+  }
+  .input:focus {
+    border-color: var(--color-brand);
+  }
+  .card {
+    box-shadow: 0 2px 5px rgb(31 49 83 / 4%);
+  }
+  a.card:hover {
+    filter: none;
+    border-color: #7d9bc4;
+    box-shadow: 0 4px 14px rgb(31 49 83 / 9%);
+  }
+  [class~='text-white/50'],
+  [class~='text-white/55'],
+  [class~='text-white/60'],
+  [class~='placeholder:text-white/60']::placeholder {
+    color: var(--color-muted);
+  }
+  .orank-crest [class~='text-white/60'] {
+    color: #c5ccda;
+  }
+  .shimmer {
+    background-image: linear-gradient(90deg, #dce3f1, #f7f9ff, #dce3f1);
+  }
+
+  /* Bridge fixed dark surfaces without changing feature markup or data. */
+  [class~='bg-[#141619]'],
+  [class~='bg-[#111215]'] {
+    background: var(--color-ink);
+  }
+  [class~='bg-[#111215]/90'] {
+    background: rgb(245 247 252 / 94%);
+  }
+  [class~='bg-[#191a1d]/60'],
+  [class~='bg-[#1b1e24]'],
+  [class~='bg-[#18191d]'],
+  [class~='bg-[#202127]'],
+  [class~='bg-[#20232b]'] {
+    background: var(--color-panel);
+  }
+  [class~='bg-[#141b28]'] {
+    background: #eef4ff;
+  }
+  [class~='bg-[#203932]'] {
+    background: #d9f6e8;
+    color: #07522e;
+  }
+  .chip,
+  [class~='bg-[#303136]'],
+  [class~='bg-[#2b3039]'],
+  [class~='bg-[#2e323a]'],
+  [class~='bg-black/15'] {
+    background: var(--color-panel-2);
+  }
+  .chip {
+    color: #34435b;
+  }
+  .chip,
+  [class~='border-[#45474c]'],
+  [class~='border-[#51525b]'],
+  .cd-section {
+    border-color: var(--color-line);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .theme-picker,
+  .btn-ghost,
+  .nav-item {
+    transition: border-color 150ms ease;
+  }
+  .btn-white {
+    transition: transform 120ms ease;
+  }
+  .btn-white:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+  .theme-picker svg:first-child {
+    transition: transform 180ms ease-out;
+  }
+  .theme-picker:is(:hover, :focus-within) svg:first-child {
+    transform: rotate(-15deg);
+  }
+  a.card {
+    transition:
+      box-shadow 160ms ease,
+      border-color 160ms ease,
+      filter 160ms ease;
+  }
+}
