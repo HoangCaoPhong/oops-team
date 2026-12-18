@@ -1,4 +1,4 @@
-import { levelFor } from '../../lib/hcore';
+import { levelFor } from '../../lib/orank';
 
 export default function LevelBadge({
   score,

@@ -1,5 +1,5 @@
 import { people, type Person } from '../../data/people';
-import { creditedResults, personScore } from '../../lib/hcore';
+import { creditedResults, personScore } from '../../lib/orank';
 import type { MyProfile } from '../../lib/store';
 
 export interface RankRow {

@@ -1,11 +1,11 @@
 /** Local demo only. Contacts, posts and actions stay in this browser. */
 import { useSyncExternalStore } from 'react';
 import {
-  achievementKey,
-  currentYear,
+  submissionKey,
+  hasValidResultYear,
   RESULTS,
   type Achievement,
-} from './hcore';
+} from './orank';
 import { peopleByHandle, seedPosts, type Post } from '../data/people';
 import { byId } from '../data';
 
@@ -36,6 +36,8 @@ export interface State {
   friends: Record<string, FriendState>;
   posts: Post[];
   liked: string[];
+  completedLessons: string[];
+  quizAnswers: Partial<Record<string, number[]>>;
 }
 
 const KEY = 'hustly-react-demo-v1';
@@ -58,6 +60,8 @@ const initial: State = {
   friends: { 'an.newbie': 'incoming' },
   posts: seedPosts,
   liked: [],
+  completedLessons: [],
+  quizAnswers: {},
 };
 
 const strings = (v: unknown): string[] =>
@@ -89,19 +93,35 @@ function hydrate(raw: string): State {
   me.skills = strings(profile.skills);
   me.openToRecruiters = profile.openToRecruiters === true;
   if (Array.isArray(profile.achievements)) {
+    // Reserve saved IDs before assigning any missing or repeated row IDs.
+    const reserved = new Set(
+      profile.achievements.map((a: MyAchievement) => a?.id),
+    );
+    const used = new Set<string>();
+    let next = 0;
+    function rowId(id: string) {
+      if (typeof id !== 'string' || !id.trim() || used.has(id)) {
+        do {
+          id = 'legacy-' + next++;
+        } while (reserved.has(id));
+      }
+      used.add(id);
+      return id;
+    }
     me.achievements = profile.achievements
       .filter(
         (a: MyAchievement) =>
           a &&
-          typeof a.title === 'string' &&
-          (a.competitionId === null || typeof a.competitionId === 'string') &&
+          (a.title == null || typeof a.title === 'string') &&
+          (a.competitionId == null || typeof a.competitionId === 'string') &&
           ['A', 'B', 'C'].includes(a.tier) &&
-          RESULTS.includes(a.result) &&
-          Number.isInteger(a.year),
+          RESULTS.includes(a.result),
       )
-      .map((a: MyAchievement, i: number) => ({
+      .map((a: MyAchievement) => ({
         ...a,
-        id: typeof a.id === 'string' ? a.id : 'legacy-' + i,
+        title: a.title ?? '',
+        competitionId: a.competitionId?.trim() || null,
+        id: rowId(a.id),
         verified: a.verified === true,
         proofName: typeof a.proofName === 'string' ? a.proofName : undefined,
       }));
@@ -129,6 +149,12 @@ function hydrate(raw: string): State {
     )
       friends[handle] = value;
   }
+  const quizAnswers: State['quizAnswers'] = Object.fromEntries(
+    Object.entries(saved.quizAnswers ?? {}).filter(
+      (entry): entry is [string, number[]] =>
+        Array.isArray(entry[1]) && entry[1].every(Number.isInteger),
+    ),
+  );
   return {
     lang: saved.lang === 'en' ? 'en' : 'vi',
     me,
@@ -138,6 +164,8 @@ function hydrate(raw: string): State {
     liked: strings(saved.liked).filter((id) =>
       posts.some((p: Post) => p.id === id),
     ),
+    completedLessons: strings(saved.completedLessons),
+    quizAnswers,
   };
 }
 
@@ -176,8 +204,9 @@ export function getState() {
 
 function setState(update: (s: State) => State) {
   // A background tab can be stale before its storage event is delivered.
-  state = update(memoryOnly ? state : load(state));
-  if (!memoryOnly) {
+  const latest = memoryOnly ? state : load(state);
+  state = update(latest);
+  if (!memoryOnly && state !== latest) {
     try {
       const serialized = JSON.stringify(state);
       localStorage.setItem(KEY, serialized);
@@ -209,14 +238,32 @@ export function useMemoryOnly() {
 }
 
 function editResults(change: (list: MyAchievement[]) => MyAchievement[]) {
-  setState((s) => ({
-    ...s,
-    me: { ...s.me, achievements: change(s.me.achievements) },
-  }));
+  setState((s) => {
+    const previous = s.me.achievements;
+    const achievements = change(previous);
+    if (
+      achievements.length === previous.length &&
+      achievements.every((a, i) => a === previous[i])
+    )
+      return s;
+    return { ...s, me: { ...s.me, achievements } };
+  });
 }
 
 export const actions = {
   setLang: (lang: Lang) => setState((s) => ({ ...s, lang })),
+  saveQuizAnswers: (id: string, answers: number[]) =>
+    setState((s) => ({
+      ...s,
+      quizAnswers: { ...s.quizAnswers, [id]: answers },
+    })),
+  setLessonComplete: (id: string, complete: boolean) =>
+    setState((s) => ({
+      ...s,
+      completedLessons: complete
+        ? [...new Set([...s.completedLessons, id])]
+        : s.completedLessons.filter((lesson) => lesson !== id),
+    })),
   toggleFollow: (handle: string) =>
     setState((s) => ({
       ...s,
@@ -287,17 +334,17 @@ export const actions = {
     }),
   updateMe: (patch: Partial<Omit<MyProfile, 'achievements'>>) =>
     setState((s) => ({ ...s, me: { ...s.me, ...patch } })),
-  addResult: (result: Omit<MyAchievement, 'id' | 'verified'>) => {
+  addResult: (
+    result: Omit<MyAchievement, 'id' | 'verified'> & { year: number },
+  ) => {
     const row = { ...result, id: localId(), verified: false };
-    editResults((list) =>
-      !row.title.trim() ||
-      !Number.isInteger(row.year) ||
-      row.year > currentYear() ||
-      row.year < 2015 ||
-      list.some((a) => achievementKey(a) === achievementKey(row))
+    editResults((list) => {
+      if (!row.title.trim() || !hasValidResultYear(row)) return list;
+      const key = submissionKey(row, list);
+      return list.some((a) => submissionKey(a, list) === key)
         ? list
-        : [...list, row],
-    );
+        : [...list, row];
+    });
     return state.me.achievements.includes(row);
   },
   attachProof: (id: string, proofName: string) =>
@@ -309,7 +356,7 @@ export const actions = {
       list.map((a) =>
         a.id === id &&
         a.proofName &&
-        a.year <= currentYear() &&
+        hasValidResultYear(a) &&
         (!a.competitionId || byId.has(a.competitionId))
           ? { ...a, verified: true }
           : a,

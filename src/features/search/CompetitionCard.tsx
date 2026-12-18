@@ -11,8 +11,8 @@ import {
 import { useT } from '../../lib/i18n';
 import { filterLabel } from '../../lib/filters';
 import StatusBadge from '../../components/StatusBadge';
-import TierBadge from '../../components/TierBadge';
-import { TIER_RULE } from '../../lib/hcore';
+import ORankChip from '../../components/ORankChip';
+import { contestRank } from '../../lib/orank';
 import CompImage from '../../components/CompImage';
 
 export function ApplyDeadline({ c }: { c: Competition }) {
@@ -126,7 +126,7 @@ export default function CompetitionCard({ c }: { c: Competition }) {
         </div>
         <div className="flex flex-col items-start gap-x-3 gap-y-1 text-xs text-white/60 sm:text-sm @min-[520px]:flex-row @min-[520px]:flex-wrap @min-[520px]:items-center">
           <ApplyDeadline c={c} />
-          <TierBadge tier={TIER_RULE(c)} />
+          <ORankChip {...contestRank(c)} vi={lang === 'vi'} />
           <span className="flex max-w-full items-center gap-1 leading-[18px]">
             <Globe size={14} className="shrink-0" />
             {c.location}

@@ -39,11 +39,46 @@ export type Assessment = {
   >;
   reviewed: boolean;
 };
-export type Rank = 'A' | 'B' | 'C';
+import type { Rank } from '../../lib/orank';
+export type { Rank };
 export type Rating = 1 | 2 | 3 | 4 | 5;
 
+function validIndicators(values: unknown, length: number) {
+  // Array.every alone skips holes and accepts an empty array.
+  if (!Array.isArray(values) || values.length !== length) return false;
+  for (let i = 0; i < length; i++) {
+    const value = values[i];
+    if (
+      !Object.hasOwn(values, i) ||
+      (value !== 0 && value !== 1 && value !== null)
+    )
+      return false;
+  }
+  return true;
+}
+
+function validAssessment({ eligibility, groups, reviewed }: Assessment) {
+  return (
+    typeof reviewed === 'boolean' &&
+    validIndicators(eligibility, 6) &&
+    groups !== null &&
+    typeof groups === 'object' &&
+    !Array.isArray(groups) &&
+    Object.keys(groups).length === rubric.length &&
+    rubric.every(({ id, criteria }) => {
+      const pair = groups[id];
+      return (
+        Object.hasOwn(groups, id) &&
+        Array.isArray(pair) &&
+        pair.length === criteria.length &&
+        criteria.every((_, i) => validIndicators(pair[i], 4))
+      );
+    })
+  );
+}
+
 export function scoreSeason(assessment?: Assessment) {
-  if (!assessment) return null;
+  if (!assessment || !validAssessment(assessment)) return null;
   const groups = rubric.map(({ id, criteria }) => {
     const evidence = assessment.groups[id];
     const maximum = criteria[0] + criteria[1];
@@ -111,85 +146,6 @@ export function participantScore(reviews: readonly ParticipantReview[]) {
     count: approved.size,
   };
 }
-
-// Names for the ten weighted criteria, in rubric order (two per group).
-export const criterionNames: Record<
-  (typeof rubric)[number]['id'],
-  readonly [{ vi: string; en: string }, { vi: string; en: string }]
-> = {
-  OC: [
-    {
-      vi: 'BTC định danh rõ, có lịch sử tổ chức các mùa trước',
-      en: 'Identified organizer with a track record of past seasons',
-    },
-    {
-      vi: 'Đối tác, nhà tài trợ, đơn vị bảo trợ được công bố',
-      en: 'Published partners, sponsors and endorsing bodies',
-    },
-  ],
-  AQ: [
-    {
-      vi: 'Đề bài có chiều sâu chuyên môn và độ khó thực tế',
-      en: 'Problem statements with real depth and difficulty',
-    },
-    {
-      vi: 'Thể lệ và tiêu chí chấm công khai trước khi thi',
-      en: 'Rules and judging criteria published in advance',
-    },
-  ],
-  JQ: [
-    {
-      vi: 'Giám khảo có hồ sơ chuyên môn công khai',
-      en: 'Judges with public professional profiles',
-    },
-    {
-      vi: 'Chấm độc lập, có phản hồi cho thí sinh',
-      en: 'Independent judging with feedback to entrants',
-    },
-  ],
-  SC: [
-    {
-      vi: 'Phạm vi: quốc tế, quốc gia hay địa phương',
-      en: 'Reach: international, national or local',
-    },
-    {
-      vi: 'Tỷ lệ chọn lọc qua các vòng',
-      en: 'Selectivity across rounds',
-    },
-  ],
-  EI: [
-    {
-      vi: 'Đúng lịch, công bố kết quả và trao giải minh bạch',
-      en: 'On schedule, with published results and paid prizes',
-    },
-    {
-      vi: 'Giá trị sau cuộc thi: ươm tạo, tuyển dụng, học bổng',
-      en: 'Value afterwards: incubation, hiring, scholarships',
-    },
-  ],
-};
-
-// The six eligibility checks a season must pass before it can be ranked.
-export const gateNames = [
-  {
-    vi: 'BTC là tổ chức hoặc cá nhân có thể xác minh',
-    en: 'Verifiable organizer',
-  },
-  {
-    vi: 'Thể lệ công khai trước khi mở đăng ký',
-    en: 'Rules public before registration',
-  },
-  {
-    vi: 'Không thu phí bất thường từ thí sinh',
-    en: 'No unusual fees for entrants',
-  },
-  {
-    vi: 'Kết quả được công bố sau cuộc thi',
-    en: 'Results published afterwards',
-  },
-  { vi: 'Không có tranh chấp chưa giải quyết', en: 'No unresolved disputes' },
-  { vi: 'Tuân thủ bảo vệ dữ liệu thí sinh', en: 'Entrant data protected' },
-] as const;
 
 export const rankRules = [
   {

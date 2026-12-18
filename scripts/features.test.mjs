@@ -21,7 +21,7 @@ const { applyFilters, readFilters, searchParams } = await vite.ssrLoadModule(
   '/src/lib/filters.ts',
 );
 const { personScore, achievementPoints } =
-  await vite.ssrLoadModule('/src/lib/hcore.ts');
+  await vite.ssrLoadModule('/src/lib/orank.ts');
 const { rankRows, rankOf } = await vite.ssrLoadModule(
   '/src/features/profile/ranking.ts',
 );
@@ -90,6 +90,18 @@ test('cards, filters, search and summaries agree on registration after the snaps
 });
 test('each real title finds its own competition first', () => {
   for (const c of competitions) assert.equal(ids(c.title)[0], c.id, c.title);
+});
+test('the same filter selection has one URL regardless of click order', () => {
+  const filters = readFilters(
+    new URLSearchParams('openTo=High+School+Student'),
+  );
+  const type = ['Research / Paper', 'Hackathon'];
+  const link = searchParams('', { ...filters, type });
+  assert.deepEqual(link.getAll('type'), ['Hackathon', 'Research / Paper']);
+  assert.deepEqual(type, ['Research / Paper', 'Hackathon']);
+  assert.equal(link.toString(), searchParams('', readFilters(link)).toString());
+  assert.equal(link.has('q'), false);
+  assert.deepEqual(link.getAll('openTo'), ['High School Student']);
 });
 test('filter links round trip, remove unknown and duplicate values, keep all constraints', () => {
   const f = readFilters(
@@ -171,7 +183,7 @@ test('web endpoint enforces POST and UTF-8 byte limits', async () => {
     200,
   );
 });
-test('HCORE pending and future results never score', () => {
+test('O-Rank pending and future results never score', () => {
   assert.equal(achievementPoints({ ...result, verified: false }), 0);
   assert.equal(
     achievementPoints({ ...result, year: Number(today().slice(0, 4)) + 1 }),
@@ -182,7 +194,7 @@ test('HCORE pending and future results never score', () => {
     30,
   );
 });
-test('HCORE counts only the highest verified award in each competition year', () => {
+test('O-Rank counts only the highest verified award in each competition year', () => {
   const lower = { ...result, result: 'Participant' };
   assert.equal(
     personScore([lower, result, { ...result, title: 'DEMO   Challenge ' }]),
