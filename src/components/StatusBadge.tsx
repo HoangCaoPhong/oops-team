@@ -1,5 +1,5 @@
 const STYLE: Record<string, string> = {
-  Open: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40',
+  Open: 'bg-[#008326] text-white',
   Ongoing: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
   Upcoming: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
   Completed: 'bg-zinc-500/15 text-zinc-300 border-zinc-500/40',
@@ -20,7 +20,7 @@ export default function StatusBadge({
 }) {
   return (
     <span
-      className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${STYLE[status] ?? STYLE.Completed}`}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-[3px] text-[10px] leading-[15px] font-semibold ${STYLE[status] ?? STYLE.Completed}`}
     >
       {lang === 'vi' ? (VI[status] ?? status) : status}
     </span>

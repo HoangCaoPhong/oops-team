@@ -1,310 +1,334 @@
-import { Link, useLocation, useParams } from 'react-router-dom';
-import { ExternalLink, Copy, Check } from 'lucide-react';
-import { useState } from 'react';
-import { byId } from '../../data';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Check, Clock, Link2, MapPin, X } from 'lucide-react';
+import Avatar from '../../components/Avatar';
 import { people } from '../../data/people';
-import { fmtDate, leftLabel, statusAt } from '../../lib/format';
-import { filterLabel } from '../../lib/filters';
-import { teamLabel } from '../../../server/mockOverview.mjs';
 import { creditedResults, RESULT_VI, TIER_RULE } from '../../lib/hcore';
 import { useStore } from '../../lib/store';
+import TierBadge from '../../components/TierBadge';
+import { byId } from '../../data';
+import { fmtDate, leftLabel, statusAt, teamLabel } from '../../lib/format';
+import { filterLabel } from '../../lib/filters';
 import { useT } from '../../lib/i18n';
 import StatusBadge from '../../components/StatusBadge';
-import TierBadge from '../../components/TierBadge';
 import CompImage from '../../components/CompImage';
-import Avatar from '../../components/Avatar';
-import Footer from '../../components/Footer';
 import NotFound from '../../pages/NotFound';
-
-const MONTHS = [
-  'JAN',
-  'FEB',
-  'MAR',
-  'APR',
-  'MAY',
-  'JUN',
-  'JUL',
-  'AUG',
-  'SEP',
-  'OCT',
-  'NOV',
-  'DEC',
-];
+import { ApplyDeadline, CompetitionTags } from '../search/CompetitionCard';
 
 export default function CompetitionDetail() {
   const { id = '' } = useParams();
   const { t, lang } = useT();
   const me = useStore((s) => s.me);
-  const [copy, setCopy] = useState<'idle' | 'done' | 'manual'>('idle');
-  const { state } = useLocation();
-  const search =
-    typeof state?.search === 'string' && state.search.startsWith('?')
-      ? state.search
-      : '';
-  const c = byId.get(id);
-  if (!c)
-    return (
-      <main className="hero-glow min-h-screen p-6">
-        <NotFound />
-      </main>
-    );
   const vi = lang === 'vi';
-  const audience = c.openTo
-    .map((x) => filterLabel('openTo', x, lang))
-    .join(' · ');
-  const team = teamLabel(c, lang);
-  const type = filterLabel('type', c.type, lang);
-  const tier = TIER_RULE(c);
-  const status = statusAt(c);
-  const left = status === 'Open' ? leftLabel(c.deadline, lang) : null;
+  const [copy, setCopy] = useState<'idle' | 'done' | 'manual'>('idle');
+  const { state, search } = useLocation();
+  const navigate = useNavigate();
+  const drawer = useRef<HTMLDialogElement>(null);
+  const c = byId.get(id);
+
+  useLayoutEffect(() => {
+    const dialog = drawer.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  function close() {
+    if (state?.search === search) navigate(-1);
+    else navigate({ pathname: '/', search }, { replace: true });
+  }
+
   const participants = [
     ...people,
     { name: me.name, handle: 'me', achievements: me.achievements },
   ];
   const alumni = participants.flatMap((p) =>
     creditedResults(p.achievements)
-      .filter((a) => a.competitionId === c.id)
+      .filter((a) => a.competitionId === c?.id)
       .map((a) => ({ p, a })),
   );
-  const sections = [
-    ['about', t('about')],
-    c.rounds.length ? ['rounds', t('rounds')] : null,
-    c.prizes.length ? ['prizes', t('prizes')] : null,
-    ['organizers', t('organizers')],
-    alumni.length ? ['people', vi ? 'Hồ sơ' : 'Profiles'] : null,
-  ].filter(Boolean) as [string, string][];
+
+  const source = c?.sourceUrl;
+  const status = c && statusAt(c);
+  const left = status === 'Open' && c ? leftLabel(c.deadline, lang) : null;
+  const copyText =
+    copy === 'done'
+      ? vi
+        ? 'Đã sao chép'
+        : 'Copied'
+      : vi
+        ? 'Sao chép link'
+        : 'Copy link';
+  async function copySource() {
+    if (!source) return;
+    try {
+      await navigator.clipboard.writeText(source);
+      setCopy('done');
+    } catch {
+      setCopy('manual');
+    }
+  }
+  const [year, month, day] = c?.startDate.split('-') ?? [];
+  const calendar = new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+    weekday: 'short',
+  });
+  const range =
+    c &&
+    `${calendar.format(new Date(c.startDate))} → ${calendar.format(new Date(c.endDate))} ${c.endDate.slice(0, 4)}`;
 
   return (
-    <>
-      <main className="min-h-screen bg-ink">
-        <div className="relative h-56 overflow-hidden sm:h-72">
-          <CompImage
-            item={c}
-            className="absolute inset-0 h-full w-full scale-110 blur-2xl brightness-50"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-transparent to-ink" />
-          <Link
-            to={{ pathname: '/', search }}
-            replace={!!search}
-            className="absolute top-4 left-4 rounded-full bg-black/50 px-4 py-2 text-sm backdrop-blur hover:bg-black/70"
-          >
-            {search
-              ? lang === 'vi'
-                ? '← Quay lại kết quả'
-                : '← Back to results'
-              : t('back')}
-          </Link>
+    <dialog
+      ref={drawer}
+      aria-label={
+        c?.title ?? (vi ? 'Không tìm thấy cuộc thi' : 'Competition not found')
+      }
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onClick={(e) => {
+        if (e.currentTarget === e.target) close();
+      }}
+      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-[504px] overflow-y-auto overscroll-contain bg-[#15161a] p-0 text-white backdrop:bg-black/55"
+    >
+      <div className="min-h-full">
+        <div className="sticky top-0 z-10 flex h-[54px] items-center border-b border-white/10 bg-[#15161a] px-[22px] text-[11px] leading-5">
+          {c &&
+            (left ? (
+              <ApplyDeadline c={c} />
+            ) : (
+              <StatusBadge status={status ?? c.status} lang={lang} />
+            ))}
+          <div className="ml-auto flex items-center text-white/60">
+            <button
+              className="order-last grid size-9 place-items-center rounded-full hover:bg-white/10 hover:text-white focus-visible:outline-offset-0"
+              onClick={close}
+              aria-label={vi ? 'Đóng' : 'Close'}
+              title={vi ? 'Đóng' : 'Close'}
+            >
+              <X size={18} />
+            </button>
+            {source && (
+              <>
+                <button
+                  className="grid size-9 place-items-center rounded-full hover:bg-white/10 hover:text-white"
+                  onClick={copySource}
+                  aria-label={
+                    vi ? 'Sao chép đường dẫn cuộc thi' : 'Copy competition URL'
+                  }
+                  title={copyText}
+                >
+                  {copy === 'done' ? (
+                    <Check size={15} />
+                  ) : (
+                    <Link2 size={15} className="-rotate-45" />
+                  )}
+                </button>
+                <span className="h-4 border-r border-white/20" />
+              </>
+            )}
+          </div>
         </div>
-
-        <div className="mx-auto -mt-32 max-w-6xl px-4 pb-16 sm:px-6">
-          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end">
+        {c ? (
+          <div className="px-[22px] pt-5 pb-12">
             <CompImage
               item={c}
-              className="h-36 w-36 rounded-2xl border-4 border-ink shadow-xl"
+              className="mx-auto aspect-square w-full max-w-[236px] rounded-[24px]"
             />
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge status={status} lang={lang} />
-                <TierBadge tier={tier} />
-                {left && (
-                  <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-sm text-emerald-400">
-                    {left}
-                  </span>
-                )}
-              </div>
-              <h1 className="text-2xl font-extrabold sm:text-4xl">{c.title}</h1>
-              <p className="text-white/60">{c.organizer}</p>
+            <h1 className="mt-5 text-[22px] leading-[27px] font-extrabold">
+              {c.title}
+            </h1>
+            <div className="mt-3">
+              <TierBadge tier={TIER_RULE(c)} />
             </div>
-          </div>
+            <p className="mt-3 text-xs leading-[18px] text-white/60">
+              {vi ? 'Tổ chức bởi' : 'Hosted by'}{' '}
+              <span className="font-semibold text-white">{c.organizer}</span>
+            </p>
 
-          <nav className="mt-6 flex gap-5 overflow-x-auto border-b border-white/10 text-[15px]">
-            {sections.map(([k, label]) => (
-              <a
-                key={k}
-                href={`#${k}`}
-                className="border-b-2 border-transparent pb-3 whitespace-nowrap text-white/70 hover:border-white hover:text-white"
+            <div className="mt-6 flex items-center gap-4">
+              <div
+                className="w-12 shrink-0 overflow-hidden rounded-[10px] border border-gray-700 text-center"
+                aria-hidden="true"
               >
-                {label}
-              </a>
-            ))}
-          </nav>
-
-          <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
-            <div className="space-y-8">
-              <section id="about">
-                <h2 className="mb-3 text-xl font-bold">{t('about')}</h2>
-                <p className="leading-relaxed text-white/80">
-                  {c.description ||
-                    (lang === 'vi'
-                      ? `${c.title} do ${c.organizer} tổ chức từ ${fmtDate(c.startDate)} đến ${fmtDate(c.endDate)}. Xem thể lệ đầy đủ trên Hustly.`
-                      : `${c.title} is organised by ${c.organizer} from ${fmtDate(c.startDate)} to ${fmtDate(c.endDate)}. See the full rules on Hustly.`)}
+                <div className="bg-[#282a30] text-[8px] leading-4 font-semibold uppercase">
+                  {vi
+                    ? `Thg ${Number(month)}`
+                    : new Date(c.startDate).toLocaleString('en', {
+                        month: 'short',
+                        timeZone: 'UTC',
+                      })}
+                </div>
+                <div className="text-lg leading-5 font-semibold">{day}</div>
+                <div className="text-[9px] leading-[15px] text-white/60">
+                  {year}
+                </div>
+              </div>
+              <div className="min-w-0">
+                <p title={range} className="truncate text-[15px] font-medium">
+                  <span className="sr-only">
+                    {fmtDate(c.startDate)} – {fmtDate(c.endDate)}
+                  </span>
+                  <span aria-hidden="true">{range}</span>
                 </p>
-              </section>
+                <p className="mt-1 text-xs text-white/60">
+                  {vi ? 'Ngày bắt đầu → kết thúc' : 'Start → end'}
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 flex items-center gap-4">
+              <div className="grid size-12 shrink-0 place-items-center rounded-xl border border-gray-700 text-white/60">
+                <MapPin size={22} />
+              </div>
+              <div>
+                <p className="text-[15px] font-semibold">{c.location}</p>
+                <p className="mt-1 text-xs text-white/60">
+                  {teamLabel(c, lang)}
+                </p>
+              </div>
+            </div>
 
-              {c.rounds.length > 0 && (
-                <section id="rounds">
-                  <h2 className="mb-4 text-xl font-bold">{t('rounds')}</h2>
-                  <ol className="space-y-4">
-                    {c.rounds.map((r) => {
-                      const [y, m, d] = r.date.split('-');
-                      return (
-                        <li key={r.name} className="flex gap-4">
-                          <div className="w-16 shrink-0 rounded-xl bg-white/5 py-2 text-center">
-                            <p className="text-xs text-white/50">
-                              {MONTHS[Number(m) - 1]}
-                            </p>
-                            <p className="text-xl font-bold">{d}</p>
-                            <p className="text-[11px] text-white/60">{y}</p>
-                          </div>
-                          <div>
-                            <h3 className="font-semibold">{r.name}</h3>
-                            <p className="text-white/70">{r.text}</p>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </section>
-              )}
-
-              {c.prizes.length > 0 && (
-                <section id="prizes">
-                  <h2 className="mb-3 text-xl font-bold">{t('prizes')}</h2>
-                  <ul className="space-y-2">
-                    {c.prizes.map((p) => (
-                      <li key={p} className="card p-3 text-white/85">
-                        🏆 {p}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-
-              <section id="organizers">
-                <h2 className="mb-3 text-xl font-bold">{t('organizers')}</h2>
-                <div className="card flex items-center gap-3 p-4">
-                  <Avatar name={c.organizer} />
+            <section className="mt-6 overflow-hidden rounded-[14px] border border-gray-700 bg-[#1d1e22]">
+              <h2 className="border-b border-gray-700 bg-[#282a30] px-5 py-2.5 text-xs leading-[18px] font-medium text-white/85">
+                {vi ? 'Đăng ký' : 'Registration'}
+              </h2>
+              <div className="px-5 py-3.5">
+                <div className="flex items-center gap-3">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-emerald-500/10 text-emerald-400">
+                    <Clock size={16} />
+                  </span>
                   <div>
-                    <p className="font-semibold">{c.organizer}</p>
-                    <p className="text-sm text-white/55">{c.hostType}</p>
+                    <p className="text-[13px] font-semibold first-letter:uppercase">
+                      {left ||
+                        (status === 'Open' || status === 'Upcoming'
+                          ? filterLabel('status', status, lang)
+                          : vi
+                            ? 'Đã đóng đăng ký'
+                            : 'Registration closed')}
+                    </p>
+                    <p className="text-[11px] text-white/65">
+                      {c.deadline &&
+                        (vi ? 'Hạn đăng ký ' : 'Apply by ') +
+                          fmtDate(c.deadline)}
+                      {c.applicants != null &&
+                        `${c.deadline ? ' · ' : ''}${t('applicants')} ${c.applicants}`}
+                    </p>
                   </div>
                 </div>
-              </section>
-
-              {alumni.length > 0 && (
-                <section id="people">
-                  <h2 className="mb-3 text-xl font-bold">
-                    {lang === 'vi'
-                      ? 'Người đã đạt thành tích ở cuộc thi này'
-                      : 'People with results in this competition'}
-                  </h2>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {alumni.map(({ p, a }) => (
-                      <Link
-                        key={p.handle + a.year}
-                        to={`/u/${p.handle}?tab=achievements`}
-                        className="card flex min-w-0 items-center gap-3 p-3 hover:border-white/25"
-                      >
-                        <Avatar name={p.name} />
-                        <div>
-                          <p className="font-semibold">
-                            {p.name}{' '}
-                            <span className="text-xs text-white/60">demo</span>
-                          </p>
-                          <p className="text-sm text-white/60">
-                            {lang === 'vi' ? RESULT_VI[a.result] : a.result} ·{' '}
-                            {a.year}
-                          </p>
-                        </div>
-                      </Link>
-                    ))}
+                {source && (
+                  <div className="mt-3 flex flex-wrap gap-2 text-center text-[11px] font-semibold">
+                    <a
+                      className="grid min-h-9 min-w-24 flex-1 place-items-center rounded-[10px] bg-zinc-100 p-1 text-black hover:bg-white"
+                      href={source}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {t('applyOnHustly')}
+                    </a>
+                    <button
+                      className="min-h-9 min-w-24 flex-1 rounded-[10px] border border-gray-700 bg-[#15161a] hover:bg-white/5"
+                      onClick={copySource}
+                      aria-live="polite"
+                    >
+                      {copyText}
+                    </button>
                   </div>
-                </section>
-              )}
-            </div>
-
-            <aside className="space-y-4">
-              <div className="card space-y-3 p-5 text-[15px]">
-                {[
-                  [t('applicants'), c.applicants ?? '—'],
-                  [t('teamSize'), team],
-                  [
-                    t('location'),
-                    c.location === 'Others'
-                      ? lang === 'vi'
-                        ? 'Khác'
-                        : 'Other'
-                      : c.location,
-                  ],
-                  [t('openTo'), audience],
-                  [t('type'), type],
-                  [
-                    lang === 'vi' ? 'Hạn đăng ký' : 'Apply by',
-                    fmtDate(c.deadline),
-                  ],
-                ].map(([k, v]) => (
-                  <div
-                    key={String(k)}
-                    className="flex justify-between gap-4 border-b border-white/5 pb-2 last:border-0"
-                  >
-                    <span className="shrink-0 text-white/60">{k}</span>
-                    <span className="text-right">{v}</span>
-                  </div>
-                ))}
-                <a
-                  href={c.sourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-white flex items-center justify-center gap-2 py-2.5"
-                >
-                  {t('applyOnHustly')} <ExternalLink size={15} />
-                </a>
-              </div>
-              <div className="card p-5 text-sm text-white/70">
-                <p className="mb-3">
-                  {vi
-                    ? 'Chia sẻ trang cuộc thi gốc trên Hustly.'
-                    : 'Share the original competition page on Hustly.'}
-                </p>
-                <button
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(c.sourceUrl);
-                      setCopy('done');
-                    } catch {
-                      setCopy('manual');
-                    }
-                  }}
-                  className="btn-ghost flex w-full items-center justify-center gap-2 py-2"
-                >
-                  {copy === 'done' ? <Check size={15} /> : <Copy size={15} />}{' '}
-                  {copy === 'done'
-                    ? vi
-                      ? 'Đã sao chép'
-                      : 'Copied'
-                    : vi
-                      ? 'Sao chép link'
-                      : 'Copy link'}
-                </button>
-                {copy === 'manual' && (
-                  <label className="mt-3 block">
+                )}
+                {source && copy === 'manual' && (
+                  <label className="mt-3 block text-sm">
                     {vi
                       ? 'Chọn và sao chép đường dẫn'
                       : 'Select and copy this link'}
                     <input
                       className="input mt-2 w-full"
                       readOnly
-                      value={c.sourceUrl}
+                      value={source}
+                      autoFocus
                       onFocus={(e) => e.target.select()}
                     />
                   </label>
                 )}
               </div>
-            </aside>
+            </section>
+
+            <section className="mt-6">
+              <h2 className="mb-4 border-b border-gray-700 pb-4 text-sm font-semibold text-white/60">
+                {t('about')}
+              </h2>
+              <CompetitionTags c={c} />
+              <p className="mt-5 text-sm leading-relaxed text-white/80">
+                {c.description ||
+                  (vi
+                    ? `${c.title} do ${c.organizer} tổ chức từ ${fmtDate(c.startDate)} đến ${fmtDate(c.endDate)}.`
+                    : `${c.title} is organised by ${c.organizer} from ${fmtDate(c.startDate)} to ${fmtDate(c.endDate)}.`)}
+              </p>
+            </section>
+            {c.rounds.length > 0 && (
+              <section className="mt-6">
+                <h2 className="mb-4 border-b border-gray-700 pb-4 text-sm font-semibold text-white/60">
+                  {t('rounds')}
+                </h2>
+                <ol className="space-y-3 text-sm">
+                  {c.rounds.map((r) => (
+                    <li key={r.name}>
+                      <h3 className="font-semibold">
+                        {fmtDate(r.date)} · {r.name}
+                      </h3>
+                      <p className="text-white/75">{r.text}</p>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+            {c.prizes.length > 0 && (
+              <section className="mt-6">
+                <h2 className="mb-4 border-b border-gray-700 pb-4 text-sm font-semibold text-white/60">
+                  {t('prizes')}
+                </h2>
+                <ul className="space-y-2 text-sm text-white/80">
+                  {c.prizes.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {alumni.length > 0 && (
+              <section className="mt-6">
+                <h2 className="mb-3 text-xl font-bold">
+                  {lang === 'vi'
+                    ? 'Người đã đạt thành tích ở cuộc thi này'
+                    : 'People with results in this competition'}
+                </h2>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {alumni.map(({ p, a }) => (
+                    <Link
+                      key={p.handle + '/' + a.year}
+                      to={`/u/${p.handle}?tab=achievements`}
+                      className="card flex min-w-0 items-center gap-3 p-3 hover:border-white/25"
+                    >
+                      <Avatar name={p.name} />
+                      <div>
+                        <p className="font-semibold">
+                          {p.name}{' '}
+                          <span className="text-xs text-white/60">demo</span>
+                        </p>
+                        <p className="text-sm text-white/60">
+                          {lang === 'vi' ? RESULT_VI[a.result] : a.result} ·{' '}
+                          {a.year}
+                        </p>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
-        </div>
-      </main>
-      <Footer />
-    </>
+        ) : (
+          <NotFound />
+        )}
+      </div>
+    </dialog>
   );
 }

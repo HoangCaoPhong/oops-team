@@ -13,6 +13,10 @@ export function normalize(s: string): string {
 
 // Collapse multi-word concepts before ranking. A short term like "AI" must not match "trái".
 const concepts: [RegExp, string][] = [
+  [
+    /\b(?:sau dai hoc|graduate postgraduate|(?:post)?graduate(?: students?)?)\b/g,
+    'graduate',
+  ],
   [/\b(?:hoc sinh(?: thpt)?|high school(?: students?)?|thpt)\b/g, 'highschool'],
   [
     /\b(?:sinh vien(?: dai hoc)?|(?:university|college)(?: students?)?|dai hoc)\b/g,
@@ -86,6 +90,7 @@ export function searchCompetitions(
   const scored = list
     .map((c) => {
       const title = tokens(c.title).split(' ');
+      const titleWords = normalize(c.title).split(' ');
       const fields = tokens(
         [
           c.organizer,
@@ -102,23 +107,28 @@ export function searchCompetitions(
       let score = normalize(c.title).includes(exact) ? 10 : 0;
       if (
         teamSize !== undefined &&
-        (teamSize < c.teamMin || teamSize > c.teamMax)
+        (c.teamMax == null || teamSize < c.teamMin || teamSize > c.teamMax)
       )
         return null;
       for (const t of terms) {
         if (t === 'solo') {
-          if (c.teamMin !== 1) return null;
+          if (c.teamMax == null || c.teamMin !== 1) return null;
         } else if (t === 'open') {
           if (!registrationOpen(c)) return null;
         } else if (
-          ['highschool', 'universitystudent', 'professional'].includes(t)
+          [
+            'highschool',
+            'universitystudent',
+            'graduate',
+            'professional',
+          ].includes(t)
         ) {
           if (!audience.includes(t)) return null;
         } else if (t === 'hanoi' || t === 'hcmc') {
           if (tokens(c.location) !== t) return null;
         } else if (t === 'international') {
           if (c.scope !== 'international') return null;
-        } else if (title.includes(t)) score += 3;
+        } else if (title.includes(t) || titleWords.includes(t)) score += 3;
         else if (fields.includes(t)) score += 1;
         else if (t.length >= 4 && title.some((word) => word.startsWith(t)))
           score += 0.5;

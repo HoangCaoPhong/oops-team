@@ -1,6 +1,6 @@
 # Demo tìm kiếm và hồ sơ · 17/12/2026
 
-**Mở nhanh** bằng `npm run dev:ai` sau khi cài gói theo [README](../README.md). Trên máy có Ollama và `qwen2.5:7b`, thử tìm “khởi nghiệp” rồi chọn “Sinh viên”. Chế độ không có mô hình dùng `npm run dev`.
+**Mở nhanh** bằng `npm run dev:ai` sau khi cài gói theo [README](../README.md). Trên máy có Ollama và `qwen2.5:7b`, thử tìm “khởi nghiệp” rồi chọn “Sau đại học”. Chế độ không có mô hình dùng `npm run dev`.
 
 ## Đối chiếu với phân công
 
@@ -13,7 +13,7 @@
 
 ## Minh hoạ trong 90 giây
 
-1. **30 giây** · Tìm “khởi nghiệp”. Từ bốn kết quả, chọn “Sinh viên” để còn MIT. Xem yêu cầu đội 3–5 người và nguồn Hustly. Bỏ bộ lọc và thử “Học sinh muốn làm điện mặt trời” trong bản có AI.
+1. **30 giây** · Tìm “khởi nghiệp”. Từ bốn kết quả, chọn “Sau đại học” để còn MIT. Xem điều kiện tham gia và link thể lệ. MIT đã đóng đăng ký. Bỏ bộ lọc và thử “Học sinh muốn làm điện mặt trời” trong bản có AI.
 2. **25 giây** · Vào MIT, xem hồ sơ mẫu có thành tích ở cuộc thi đó, thử theo dõi rồi mở Hoạt động. Đây là ví dụ minh hoạ thiết kế, không chứng minh người thật đã đạt giải.
 3. **35 giây** · Vào Thành tích của tôi, thêm kết quả mẫu. Khi chưa duyệt, điểm không đổi. Duyệt thử, kiểm tra cách tính. Bật và tắt liên hệ để cho thấy thông tin nào xuất hiện.
 

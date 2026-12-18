@@ -26,16 +26,19 @@ export const axes = ['audience', 'team', 'topic', 'deadline'];
 const viNames = {
   'High School Student': 'học sinh',
   'University Student': 'sinh viên',
+  'Graduate / Postgraduate': 'sau đại học',
   Professional: 'người đi làm',
 };
 const enNames = {
   'High School Student': 'high school students',
   'University Student': 'university students',
+  'Graduate / Postgraduate': 'graduate or postgraduate students',
   Professional: 'professionals',
 };
 export const audienceLabel = (name, lang) =>
   (lang === 'vi' ? viNames : enNames)[name] ?? name;
 const topics = {
+  'Neuroscience & Cognition': 'Khoa học thần kinh & Nhận thức',
   'AI & Machine Learning': 'AI và học máy',
   'Software Development': 'Phát triển phần mềm',
   Product: 'Sản phẩm',
@@ -57,6 +60,7 @@ export const topicLabel = (name, lang) =>
   lang === 'vi' ? (topics[name] ?? name) : name;
 export function teamLabel({ teamMin: min, teamMax: max }, lang) {
   const vi = lang === 'vi';
+  if (max == null) return vi ? 'Chưa rõ quy mô đội' : 'Team size unconfirmed';
   if (max === 1) return vi ? 'Cá nhân' : 'Solo';
   const n = min === max ? min : min + '–' + max;
   if (min === 1)
@@ -96,6 +100,11 @@ function comparison(c, axis, lang, fullTopics = false) {
   const labels = c.openTo.map((x) => audienceLabel(x, lang));
   const audience = new Intl.ListFormat(vi ? 'vi' : 'en').format(labels);
   if (axis === 'team') {
+    if (c.teamMax == null)
+      return (
+        name +
+        (vi ? ' chưa xác nhận quy mô đội.' : ' has no confirmed team size.')
+      );
     if (c.teamMax === 1)
       return (
         name + (vi ? ' chỉ nhận bài cá nhân.' : ' is for individuals only.')

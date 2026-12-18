@@ -28,6 +28,7 @@ export const emptyFilters: Filters = {
 };
 
 const viLabels: Record<string, string> = {
+  'High School Student': 'Học sinh THPT',
   Open: 'Đang mở',
   Ongoing: 'Đang diễn ra',
   Upcoming: 'Sắp mở',
@@ -44,9 +45,8 @@ export function filterLabel(field: Field, value: string, lang: Lang) {
   if (lang === 'en') return value;
   if (field === 'categories') return topicLabel(value, lang);
   const label =
-    field === 'openTo'
-      ? audienceLabel(value, lang)
-      : (viLabels[value] ?? value);
+    viLabels[value] ??
+    (field === 'openTo' ? audienceLabel(value, lang) : value);
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 

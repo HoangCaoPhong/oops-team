@@ -216,7 +216,7 @@ function Overview({
                     </span>
                     <div className="min-w-0 flex-1">
                       <Link
-                        to={'/c/' + c.id}
+                        to={{ pathname: '/c/' + c.id, search }}
                         state={{ search }}
                         className="block text-sm leading-snug font-semibold hover:underline"
                       >

@@ -6,7 +6,11 @@ import {
   handleOverviewRequest,
 } from '../server/overview.mjs';
 
-const ids = ['mit-50k-vietnam', 'earth-prize-2027', 'hack-at-hustly'];
+const ids = [
+  'diamond-challenge-2026-2027',
+  'earth-prize-2027',
+  'hack-at-hustly',
+];
 const request = (query, extra = {}) => ({ query, lang: 'vi', ids, ...extra });
 const reply = (plan) =>
   Response.json({ done: true, message: { content: JSON.stringify(plan) } });
@@ -59,7 +63,7 @@ test('model can only select records, with one call for concurrent identical sear
     a.json.picks.map((p) => p.id),
     [ids[1], ids[0]],
   );
-  assert.match(a.json.summary, /3–5/);
+  assert.match(a.json.summary, /2–4/);
   assert.doesNotMatch(JSON.stringify(a.json), /untrusted content|invalid/);
   await generateOverview(request('khởi nghiệp', { lang: 'en' }));
   await generateOverview(request('khởi nghiệp', { ids: [ids[1]] }));

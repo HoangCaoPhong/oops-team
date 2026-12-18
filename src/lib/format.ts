@@ -1,6 +1,6 @@
 import { daysLeft } from '../../server/mockOverview.mjs';
 export { daysLeft };
-export { statusAt } from '../../server/mockOverview.mjs';
+export { teamLabel, topicLabel, statusAt } from '../../server/mockOverview.mjs';
 
 /** 2026-12-31 -> 31/12/2026 */
 export function fmtDate(iso: string | null | undefined): string {
@@ -40,4 +40,12 @@ export function timeAgo(iso: string, lang: 'en' | 'vi'): string {
         ? `${Math.floor(s / sec)} ${vi} trước`
         : `${Math.floor(s / sec)}${en} ago`;
   return lang === 'vi' ? 'vừa xong' : 'just now';
+}
+
+export function fold(value: string) {
+  return value
+    .normalize('NFD')
+    .toLowerCase()
+    .replace(/\p{M}/gu, '')
+    .replaceAll('đ', 'd');
 }

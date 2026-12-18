@@ -16,15 +16,18 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+  const section = pathname.startsWith('/c/') ? '/' : pathname;
   useEffect(() => {
     const anchor = hash && document.getElementById(hash.slice(1));
     if (anchor) anchor.scrollIntoView();
     else window.scrollTo(0, 0);
-  }, [pathname, hash]);
+  }, [section, hash]);
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<Home />} />
+        <Route path="/" element={<Home />}>
+          <Route path="c/:id" element={<CompetitionDetail />} />
+        </Route>
         <Route path="projects" element={<Projects />} />
         <Route path="leaderboard" element={<Leaderboard />} />
         <Route path="your-activities" element={<Activities />} />
@@ -32,7 +35,6 @@ export default function App() {
         <Route path="me" element={<Profile />} />
         <Route path="*" element={<NotFound />} />
       </Route>
-      <Route path="c/:id" element={<CompetitionDetail />} />
     </Routes>
   );
 }

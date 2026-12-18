@@ -30,5 +30,10 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   for (const k of ['AI_PROVIDER', 'ANTHROPIC_API_KEY', 'AI_MODEL'])
     if (env[k] && !process.env[k]) process.env[k] = env[k];
-  return { plugins: [react(), tailwindcss(), aiOverviewDevApi()] };
+  return {
+    plugins: [react(), tailwindcss(), aiOverviewDevApi()],
+    build: {
+      assetsInlineLimit: env.VITE_ROUTER === 'memory' ? Infinity : undefined,
+    },
+  };
 });

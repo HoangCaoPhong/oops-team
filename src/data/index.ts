@@ -21,4 +21,5 @@ export const OPEN_TO = [
   'High School Student',
   'University Student',
   'Professional',
+  'Graduate / Postgraduate',
 ] as const;

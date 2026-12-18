@@ -53,17 +53,21 @@ async function search(page, mobile) {
     await button(page, 'Bộ lọc').click();
     await check(page, 'filters');
   }
-  await page.getByRole('checkbox', { name: 'Sinh viên', exact: true }).check();
+  await page
+    .getByRole('checkbox', { name: 'Sau đại học', exact: true })
+    .check();
   if (mobile) await button(page, 'Xem 1 kết quả').click();
   await page.locator(overview).waitFor();
   assert.equal(await page.locator('[id^="comp-"]').count(), 1);
-  assert.match(await page.locator(overview).innerText(), /3–5/);
+  assert.match(await page.locator(overview).innerText(), /không nhận đăng ký/i);
   const url = page.url();
   await page
     .locator(overview + ' ol a')
     .first()
     .click();
-  await page.getByRole('link', { name: /Quay lại kết quả/ }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForURL(url);
   assert.equal(page.url(), url);
   await page.reload();
   await page.locator('#comp-mit-50k-vietnam').waitFor();
@@ -167,9 +171,16 @@ async function ideas(page) {
     { times: 1 },
   );
   await page.goto('/?q=' + encodeURIComponent(query));
-  await page.locator(overview + ' a[href="/c/earth-prize-2027"]').waitFor();
+  await page.locator(overview + ' a[href^="/c/earth-prize-2027?"]').waitFor();
   assert.equal(await page.locator('[id^="comp-"]').count(), 0);
   await check(page, 'related suggestion');
+  await page.locator(overview + ' a[href^="/c/earth-prize-2027?"]').click();
+  const alumni = page
+    .getByRole('dialog')
+    .getByRole('link', { name: /Nguyễn Văn Đức/ });
+  await alumni.click();
+  await page.waitForURL('**/u/duc.green?tab=achievements');
+  await page.goto('/?q=' + encodeURIComponent(query));
   await button(page, 'Khởi nghiệp').click();
   await page.locator(overview).waitFor();
   assert.equal(await page.locator('[id^="comp-"]').count(), 4);
@@ -211,7 +222,9 @@ async function recovery(page) {
   const box = page.locator('input[name="q"]');
   await box.fill('MIT');
   await box.press('Enter');
-  await page.locator(overview + ' a[href="/c/mit-50k-vietnam"]').waitFor();
+  await page
+    .locator(overview + ' a[href="/c/mit-50k-vietnam?q=MIT"]')
+    .waitFor();
   release();
   await page.waitForLoadState('networkidle');
   assert.doesNotMatch(
@@ -221,6 +234,8 @@ async function recovery(page) {
   await page.evaluate((k) => localStorage.setItem(k, '{broken'), key);
   await page.goto('/me');
   await page.getByRole('alert').waitFor();
+  const menu = button(page, 'Menu');
+  if (await menu.isVisible()) await menu.click();
   await button(page, 'Switch to English').click();
   assert.equal(
     await page.evaluate((k) => localStorage.getItem(k), key),

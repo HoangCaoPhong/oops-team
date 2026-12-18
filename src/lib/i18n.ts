@@ -1,4 +1,4 @@
-import { useStore, type Lang } from './store';
+import { actions, useStore, type Lang } from './store';
 
 const dict = {
   home: { vi: 'Trang chủ', en: 'Home' },
@@ -90,5 +90,9 @@ export type Key = keyof typeof dict;
 
 export function useT() {
   const lang = useStore((s) => s.lang);
-  return { t: (k: Key) => dict[k][lang], lang: lang as Lang };
+  return {
+    t: (k: Key) => dict[k][lang],
+    lang: lang as Lang,
+    toggle: () => actions.setLang(lang === 'vi' ? 'en' : 'vi'),
+  };
 }

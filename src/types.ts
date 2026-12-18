@@ -19,7 +19,8 @@ export interface Competition {
   type: string;
   categories: string[];
   teamMin: number;
-  teamMax: number;
+  teamMax: number | null;
+  buddy?: boolean;
   openTo: string[];
   image: string;
   views: number;
