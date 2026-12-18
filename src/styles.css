@@ -1,22 +1,121 @@
-:root {
-  color: #182320;
-  background: #f5f7f4;
-  font-family: system-ui, sans-serif;
-}
+@import 'tailwindcss';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
 
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --color-ink: #0a0b0d;
+  --color-panel: #1d1e22;
+  --color-line: #45474c;
+  --color-brand: #71b2ff;
+}
+html {
+  color-scheme: dark;
+}
 body {
   margin: 0;
+  background: var(--color-ink);
+  color: white;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
-
+.hero-glow {
+  background:
+    radial-gradient(
+      1000px 330px at 16% -10px,
+      rgb(14 59 106 / 88%),
+      transparent 72%
+    ),
+    radial-gradient(
+      1400px 330px at 58% -40px,
+      rgb(69 39 133 / 82%),
+      transparent 75%
+    ),
+    radial-gradient(
+      900px 360px at 96% -50px,
+      rgb(32 58 134 / 85%),
+      transparent 80%
+    );
+}
+.nav-item {
+  padding-block: 6px;
+  border-bottom: 2px solid transparent;
+}
+.nav-item:hover,
+.nav-item[aria-current] {
+  color: white;
+  border-color: white;
+}
+.card {
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+}
+.chip {
+  background: #303136;
+  border: 1px solid #51525b;
+  border-radius: 9999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #e4e4e5;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.btn-white,
+.btn-ghost {
+  border-radius: 9999px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.btn-white {
+  color: #0a0b0d;
+  background: white;
+}
+.btn-white:hover {
+  background: #e5e7eb;
+}
+.btn-ghost {
+  border: 1px solid var(--color-line);
+}
+.btn-ghost:hover {
+  background: rgb(255 255 255 / 0.07);
+}
+button,
+summary,
+select {
+  cursor: pointer;
+}
+button:disabled,
+input:disabled {
+  cursor: not-allowed;
+}
+input[type='checkbox'] {
+  accent-color: #61a6fa;
+}
+input[type='checkbox']:not(:checked) {
+  appearance: none;
+  background: #30333a;
+  border-radius: 4px;
+  border: 1px solid #42444b;
+}
+:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 3px;
+}
 main {
-  box-sizing: border-box;
-  max-width: 48rem;
-  padding: 4rem 1.5rem;
-  margin-inline: auto;
+  overflow-wrap: anywhere;
 }
-
-h1 {
-  margin: 0 0 0.5rem;
-  font-size: clamp(2.5rem, 10vw, 5rem);
-  line-height: 1;
+html:has(dialog:modal) {
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+  }
 }
