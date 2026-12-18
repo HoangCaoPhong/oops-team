@@ -1,5 +1,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 
 const vite = await createServer({
@@ -15,6 +17,20 @@ const { scoreSeason, participantScore } = await vite.ssrLoadModule(
 const { seasons } = await vite.ssrLoadModule(
   '/src/features/contest-ranking/seasons.ts',
 );
+const { default: ORankPanel } = await vite.ssrLoadModule(
+  '/src/features/contest-detail/ORankPanel.tsx',
+);
+
+function panel(input, vi = true) {
+  return renderToStaticMarkup(
+    createElement(ORankPanel, {
+      assessment: input,
+      expert: scoreSeason(input),
+      vi,
+    }),
+  );
+}
+
 const complete = [1, 1, 1, 1];
 const partial = [1, 1, 1, null];
 const zero = [0, 0, 0, 0];
@@ -82,4 +98,53 @@ test('only approved, evidenced, single-per-participant ratings count', () => {
   ]);
   assert.deepEqual(result, { average: 4.5, count: 2 });
   assert.deepEqual(participantScore([]), { average: null, count: 0 });
+});
+
+test('PDF p. 3: 180 teams miss the 200 target but clear the 150 benchmark', () => {
+  const result = scoreSeason(assessment({ SC: [[1, 0, 1, 1], complete] }));
+  assert.equal(result.groups.find((group) => group.id === 'SC').score, 13.75);
+  assert.equal(result.score, 98.75);
+  assert.equal(result.rank, 'A');
+});
+
+test('O-Rank distinguishes pending evidence, a failed indicator and no assessment', () => {
+  const row = (html) => html.match(/<details\b.*?<\/details>/s)?.[0] ?? '';
+  const waiting = panel(assessment({ OC: [partial, complete] }));
+  const failed = panel(assessment({ OC: [[1, 1, 1, 0], complete] }));
+  assert.match(row(waiting), /Chờ xác minh/);
+  assert.doesNotMatch(row(waiting), /7,5|Không đạt|Đạt 3\/4/);
+  const mixed = panel({ ...assessment(), eligibility: [null, 0, 1, 1, 1, 1] });
+  assert.match(
+    mixed,
+    /Danh tính và trách nhiệm BTC.*?Chờ xác minh.*?Mục tiêu, phạm vi chuyên môn.*?Không đạt/s,
+  );
+  assert.doesNotMatch(mixed, /Hạng minh họa/);
+  assert.match(row(failed), /Không đạt/);
+  assert.match(row(failed), /7,5/);
+  assert.doesNotMatch(row(failed), /Chờ xác minh/);
+  assert.match(panel({ ...assessment(), reviewed: false }), /Chưa thẩm định/);
+  assert.match(panel(), /Chưa có dữ liệu thẩm định/);
+  assert.doesNotMatch(panel(), /Không đạt|Chờ xác minh/);
+});
+
+test('O-Rank renders six checks and ten sets of four indicators in both languages', () => {
+  for (const vi of [true, false]) {
+    const html = panel(assessment(), vi);
+    const sections = html.match(/<details\b.*?<\/details>/gs);
+    assert.equal(sections?.length, 10);
+    for (const section of sections)
+      assert.equal(section.match(/<li\b/g)?.length, 4);
+    const gates = html.match(/<ol\b.*?<\/ol>/s)?.[0];
+    assert.equal(gates?.match(/<li\b/g)?.length, 6);
+    assert.match(html, vi ? /Dữ liệu minh họa/ : /Demo data/);
+  }
+  assert.match(
+    panel(assessment()),
+    /Có hồ sơ, dữ liệu thực tế để kiểm chứng\./,
+  );
+  assert.match(panel(assessment()), /Ghi nhận từ bên độc lập\./);
+  assert.match(
+    panel(assessment()),
+    /Có minh chứng lợi ích\/ứng dụng sau thi\./,
+  );
 });
