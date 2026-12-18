@@ -254,11 +254,24 @@ try {
       .waitFor();
     assert.equal(await cards.count(), 0);
     assert.equal(new URL(page.url()).search, '?q=HIR+Academic&type=Hackathon');
+    const emptyResults = page.getByRole('region', { name: 'Kết quả tìm kiếm' });
+    const clearFilters = emptyResults.getByRole('button', {
+      name: 'Xoá lọc',
+      exact: true,
+    });
+    await emptyResults.getByText('Có 1 kết quả nếu bỏ bộ lọc.').waitFor();
+    await input.fill('zz-no-match');
+    await emptyResults.getByText('Bỏ bộ lọc vẫn không có kết quả.').waitFor();
+    await clearFilters.click();
+    await page.waitForURL('**/?q=zz-no-match');
+    assert.equal(await cards.count(), 0);
+    await page.goBack();
+    await page.waitForURL('**/?q=HIR+Academic&type=Hackathon');
+    await emptyResults.getByText('Có 1 kết quả nếu bỏ bộ lọc.').waitFor();
+    await input.fill('thiết kế');
+    await emptyResults.getByText('Có 4 kết quả nếu bỏ bộ lọc.').waitFor();
     await input.fill('HIR Acad');
-    await page
-      .getByRole('region', { name: 'Kết quả tìm kiếm' })
-      .getByRole('button', { name: 'Xoá lọc', exact: true })
-      .click();
+    await clearFilters.click();
     await page.locator('#comp-hir-writing-2026').waitFor();
     assert.equal(new URL(page.url()).search, '?q=HIR+Acad');
 

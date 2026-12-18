@@ -81,6 +81,17 @@ export default function Home() {
   const active = fields.flatMap((field) =>
     filters[field].map((value) => ({ field, value })),
   );
+  // The empty state belongs to the submitted search, but clearing applies the draft.
+  const showClearFilters = active.length > 0 && searched.length > 0;
+  const count = filterList.length;
+  const clearHint = vi
+    ? count
+      ? `Có ${count} kết quả nếu bỏ bộ lọc.`
+      : 'Bỏ bộ lọc vẫn không có kết quả.'
+    : count
+      ? `Clear filters to see ${count} ${count === 1 ? 'match' : 'matches'}.`
+      : 'No matches even without filters.';
+
   function applySearch(next: Filters, value = text) {
     const updated = searchParams(value, next);
     const current = searchParams(q, filters, requested);
@@ -278,10 +289,8 @@ export default function Home() {
             <div className="card space-y-4 px-5 py-10 text-center">
               <SearchX className="mx-auto text-white/50" size={32} />
               <p className="text-white/75">
-                {active.length && searched.length
-                  ? vi
-                    ? 'Có ' + searched.length + ' kết quả nếu bỏ bộ lọc.'
-                    : 'Clear filters to see ' + searched.length + ' matches.'
+                {showClearFilters
+                  ? clearHint
                   : vi
                     ? 'Thử từ khoá ngắn hơn hoặc tìm theo lĩnh vực.'
                     : 'Try a shorter search or a subject.'}
@@ -289,12 +298,10 @@ export default function Home() {
               <button
                 className="btn-white min-h-11 px-5 text-sm"
                 onClick={() =>
-                  active.length && searched.length
-                    ? applySearch(emptyFilters)
-                    : setParams({})
+                  showClearFilters ? applySearch(emptyFilters) : setParams({})
                 }
               >
-                {active.length && searched.length
+                {showClearFilters
                   ? t('clear')
                   : vi
                     ? 'Xem tất cả cuộc thi'
