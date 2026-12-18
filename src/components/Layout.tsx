@@ -96,7 +96,12 @@ export default function Layout() {
             <Link
               to="/leaderboard"
               className="nav-item"
-              aria-current={pathname === '/leaderboard' ? 'page' : undefined}
+              aria-current={
+                pathname === '/leaderboard' ||
+                pathname.startsWith('/leaderboard/')
+                  ? 'page'
+                  : undefined
+              }
             >
               {t('people')}
             </Link>
