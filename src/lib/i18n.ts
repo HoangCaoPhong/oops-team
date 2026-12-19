@@ -4,7 +4,7 @@ const dict = {
   home: { vi: 'Trang chủ', en: 'Home' },
   projects: { vi: 'Dự án', en: 'Projects' },
   people: { vi: 'Bảng xếp hạng', en: 'Leaderboard' },
-  study: { vi: 'Study', en: 'Study' },
+  study: { vi: 'Học tập', en: 'Study' },
   activities: { vi: 'Hoạt động', en: 'Your Activities' },
   aboutPage: { vi: 'Giới thiệu', en: 'About' },
   createProject: { vi: 'Tạo dự án', en: 'Create Project' },

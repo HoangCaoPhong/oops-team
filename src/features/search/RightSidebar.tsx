@@ -173,7 +173,7 @@ export default function RightSidebar() {
             : 'Search by skill, school or past competition.'}
         </p>
         <Link
-          to="/leaderboard"
+          to="/leaderboard/people"
           className="inline-flex items-center gap-1 py-2 text-sm text-blue-300 hover:underline"
         >
           {lang === 'vi' ? 'Khám phá hồ sơ' : 'Explore profiles'}{' '}
