@@ -1,10 +1,4 @@
-import {
-  Link,
-  matchPath,
-  NavLink,
-  Outlet,
-  useLocation,
-} from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 import { FolderPlus, Menu, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Logo from './Logo';
@@ -22,9 +16,9 @@ export default function Layout() {
   const memoryOnly = useMemoryOnly();
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
-  const b2b = Boolean(
-    matchPath('/enterprise', pathname) || matchPath('/organizer', pathname),
-  );
+  const enterprise = useMatch('/enterprise');
+  const organizer = useMatch('/organizer');
+  const b2b = Boolean(enterprise || organizer);
   const menu = useRef<HTMLButtonElement>(null);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {

@@ -24,7 +24,7 @@ async function check(width, theme) {
     if (url.origin === origin && request.method() === 'GET') {
       if (
         request.isNavigationRequest() &&
-        ['/enterprise', '/organizer'].includes(url.pathname)
+        ['/enterprise', '/organizer'].includes(decodeURI(url.pathname))
       )
         return route.fulfill({ path: 'dist/index.html' });
       if (/^\/assets\/[\w.-]+\.(js|css|woff2?)$/.test(url.pathname))
@@ -187,6 +187,18 @@ async function check(width, theme) {
   await organizer.waitFor();
   await page.reload();
   await organizer.waitFor();
+  // Direct links must use the same local-only layout after route decoding.
+  for (const [path, login] of [
+    ['/%6Frganizer', organizer],
+    ['/%65nterprise', enterprise],
+  ]) {
+    await page.goto(path);
+    await login.waitFor();
+    assert.equal(
+      await page.locator('a[href^="http"], img[src^="http"]').count(),
+      0,
+    );
+  }
   await page.close();
   assert.deepEqual(errors, []);
   console.log(
