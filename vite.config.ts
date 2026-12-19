@@ -24,7 +24,8 @@ function installApi(
     if (
       path !== '/api/ai-overview' &&
       path !== '/api/personal-roadmap' &&
-      path !== '/api/talent-search'
+      path !== '/api/talent-search' &&
+      path !== '/api/recruitment-invitations'
     )
       return next();
     try {
@@ -34,6 +35,9 @@ function installApi(
       } else if (path === '/api/personal-roadmap') {
         const { serveRoadmap } = await import('./server/roadmap.mjs');
         await serveRoadmap(req, res);
+      } else if (path === '/api/recruitment-invitations') {
+        const { serveRecruitment } = await import('./server/recruitment.mjs');
+        await serveRecruitment(req, res);
       } else {
         const { serveOverview } = await import('./server/overview.mjs');
         await serveOverview(req, res);
