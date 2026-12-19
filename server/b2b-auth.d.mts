@@ -9,6 +9,10 @@ type Membership = {
   subjectId: string;
   active: boolean;
   canCoordinate: boolean;
+  /** Enterprise talent search (E5). See server/b2b-access.mjs. */
+  canSearchTalent?: boolean;
+  /** Enterprise recruitment invitations (E4). See server/b2b-access.mjs. */
+  canInviteCandidates?: boolean;
 };
 
 type Assignment = {
@@ -59,6 +63,16 @@ type Denied = Identity & { verified: false; canCoordinate: false };
 export type VerifyOrganization = (
   req: IncomingMessage,
 ) => Promise<OrganizationActor | Denied | null>;
+
+/** The session cookie value of a same-origin POST, or null. */
+export function readCredential(
+  req: IncomingMessage | Request,
+  origin: string,
+  cookieName: string,
+): string | null;
+
+/** True when every session dependency is present and well-formed. */
+export function authConfigured(auth: unknown): auth is OrganizationAuth;
 
 export function organizationFromAccess(
   binding: SessionKey & { expiresAt: number },

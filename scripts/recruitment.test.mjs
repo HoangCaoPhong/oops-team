@@ -26,9 +26,40 @@ const member = (organization = 'org-a', extra = {}) => ({
   organizationVerified: true,
   subject: `member-of-${organization}`,
   organization,
-  expiresAt: Date.now() + 60_000,
+  expiresAt: Date.now() + 3_600_000,
+  sessionId: `session-of-${organization}`,
   ...extra,
 });
+// What the membership source holds for a session, read inside the store
+// transaction (server/b2b-auth.d.mts). Fictional IDs only.
+const snapshot = ({ sessionId, subjectId }, now, changes = {}) => {
+  const organizationId = sessionId.replace(/^session-of-/, '');
+  return {
+    session: {
+      sessionId,
+      subjectId,
+      organizationId,
+      active: true,
+      expiresAt: now + 3_600_000,
+      ...changes.session,
+    },
+    organization: {
+      id: organizationId,
+      side: 'enterprise',
+      verified: true,
+      ...changes.organization,
+    },
+    membership: {
+      organizationId,
+      subjectId,
+      active: true,
+      canCoordinate: false,
+      canInviteCandidates: true,
+      ...changes.membership,
+    },
+    partners: [],
+  };
+};
 const create = (candidate = 'lan.data', extra = {}) => ({
   action: 'create',
   candidate,
@@ -50,21 +81,27 @@ const request = (body, headers = {}) =>
   });
 
 // A serializing in-memory store with its own clock, as the contract requires.
+// It reads the access snapshot for the session key in the same serialized
+// step as the record, so `store.access` stands for the membership source.
 function memoryStore() {
   const records = new Map();
   let queue = Promise.resolve();
   const store = {
-    now: 1_800_000_000_000,
+    now: Date.now(),
     calls: 0,
+    keys: [],
     records,
-    atomic(scope, update) {
+    access: (key, now) => snapshot(key, now),
+    atomic(scope, update, key) {
       store.calls++;
+      store.keys.push(key);
       const run = queue.then(async () => {
         await new Promise((resolve) => setImmediate(resolve));
         const current = records.has(scope)
           ? structuredClone(records.get(scope))
           : null;
-        const { state, value } = update(current, store.now);
+        const access = structuredClone(store.access(key, store.now));
+        const { state, value } = update(current, store.now, access);
         records.set(scope, structuredClone(state));
         return structuredClone(value);
       });
@@ -373,11 +410,89 @@ test('store failures and unreadable records fail closed', async () => {
   assert.equal((await backwards.send(create('hoa.design'))).status, 503);
 
   const unconfirmed = setup();
-  unconfirmed.store.atomic = async (scope, update) => {
-    update(null, unconfirmed.store.now);
+  unconfirmed.store.atomic = async (scope, update, key) => {
+    update(null, unconfirmed.store.now, snapshot(key, unconfirmed.store.now));
     return { kind: 'list', invitations: [], total: 0 };
   };
   assert.equal((await unconfirmed.send(create())).status, 503);
+});
+
+test('access is checked again inside the store transaction', async () => {
+  // Revoked between the session check and the write: nothing is recorded.
+  const revocations = [
+    [{ membership: { canInviteCandidates: false } }, 403],
+    [{ membership: { active: false } }, 403],
+    [{ organization: { verified: false } }, 403],
+    [{ organization: { side: 'organizer' } }, 403],
+    [{ session: { organizationId: 'org-b' } }, 403],
+    // A session moved to another organization, consistent in every record.
+    [
+      {
+        session: { organizationId: 'org-b' },
+        organization: { id: 'org-b' },
+        membership: { organizationId: 'org-b' },
+      },
+      403,
+    ],
+    [{ session: { active: false } }, 401],
+    [{ session: { expiresAt: 0 } }, 401],
+  ];
+  for (const [changes, status] of revocations) {
+    for (const body of [create(), { action: 'list' }]) {
+      const { send, store, seen } = setup();
+      store.access = (key, now) => snapshot(key, now, changes);
+      const response = await send(body);
+      assert.equal(response.status, status, JSON.stringify(changes));
+      assert.equal(seen.verify.length, 1);
+      assert.equal(store.records.size, 0);
+    }
+  }
+
+  const unknown = setup();
+  unknown.store.access = () => null;
+  assert.equal((await unknown.send(create())).status, 401);
+  assert.equal(unknown.store.records.size, 0);
+
+  // The store passes only the session reference, never a credential.
+  const { send, store } = setup();
+  assert.equal((await send(create())).status, 201);
+  assert.deepEqual(store.keys, [
+    { sessionId: 'session-of-org-a', subjectId: 'member-of-org-a' },
+  ]);
+  // A later revocation stops reading the organization's invitations too.
+  store.access = (key, now) =>
+    snapshot(key, now, { membership: { active: false } });
+  assert.equal((await send({ action: 'list' })).status, 403);
+  assert.equal((await send(create('hoa.design'))).status, 403);
+  assert.equal(store.records.get('org-a').invitations.length, 1);
+});
+
+test('a store or session layer without the transaction check stays closed', async () => {
+  // An older store that does not read access inside the transaction.
+  const legacy = setup();
+  legacy.store.access = () => undefined;
+  assert.equal((await legacy.send(create())).status, 503);
+  assert.equal((await legacy.send({ action: 'list' })).status, 503);
+  assert.equal(legacy.store.records.size, 0);
+
+  // A session layer that gives no session reference cannot be checked again.
+  const noReference = member();
+  delete noReference.sessionId;
+  const bare = setup({ identity: noReference });
+  assert.equal((await bare.send(create())).status, 503);
+  assert.equal(bare.store.calls, 0);
+
+  // A store that wraps the refusal still answers with the decision taken inside.
+  const wrapped = setup();
+  const atomic = wrapped.store.atomic;
+  wrapped.store.access = (key, now) =>
+    snapshot(key, now, { membership: { canInviteCandidates: false } });
+  wrapped.store.atomic = (...args) =>
+    atomic(...args).catch((error) => {
+      throw new Error('transaction aborted', { cause: error });
+    });
+  assert.equal((await wrapped.send(create())).status, 403);
+  assert.equal(wrapped.store.records.size, 0);
 });
 
 test('the Node handler answers like the Web handler', async () => {
