@@ -20,6 +20,7 @@ import {
 } from './planPresentation';
 
 const orgKinds = ['business', 'organizer'] as const;
+const budgetRow = 'flex flex-wrap items-baseline justify-between gap-x-3';
 const icons = { business: Building2, organizer: School };
 const benefits = {
   business: {
@@ -105,7 +106,9 @@ export default function Business() {
         <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
           {account ? (
             <>
-              <span className="font-medium">Demo · {planNames[account]}</span>
+              <span className="rounded-md bg-brand/15 px-2 py-1 text-xs font-medium text-brand">
+                Demo · {planNames[account]}
+              </span>
               <button
                 type="button"
                 className="min-h-10 px-2 text-brand hover:underline"
@@ -139,7 +142,7 @@ export default function Business() {
               type="button"
               aria-pressed={n === period}
               onClick={() => setPeriod(n)}
-              className={`min-h-10 px-3 ${n === period ? 'btn-white' : 'rounded-full text-sm'}`}
+              className={`min-h-10 px-3 ${n === period ? 'btn-white' : 'rounded-full text-sm hover:bg-white/10'}`}
             >
               {n} {vi ? 'tháng' : 'months'}
             </button>
@@ -151,6 +154,14 @@ export default function Business() {
           {vi ? 'Gói đang xem' : 'Plan you are viewing'} ·{' '}
           {planNames[planOrg(pending)]} · {money(pending.priceVnd)}/
           {billingLabel(pending, vi)}
+          {account === planOrg(pending) && (
+            <span className="text-white/75">
+              {' · '}
+              {vi
+                ? 'Bấm “Lưu gói demo” ở gói được tô sáng để lưu.'
+                : 'Use “Save demo plan” on the highlighted plan to keep it.'}
+            </span>
+          )}
         </p>
       )}
       {feedback && (
@@ -178,6 +189,8 @@ export default function Business() {
           const Icon = icons[kind];
           const regular = monthly.priceVnd * period;
           const term = prepaid.priceVnd * (period / prepaid.months);
+          const comparable = period % prepaid.months === 0;
+          const saving = regular - term;
           return (
             <section
               key={kind}
@@ -202,7 +215,7 @@ export default function Business() {
               </ul>
               <Link
                 to={kind === 'business' ? '/enterprise' : '/organizer'}
-                className="w-fit text-sm font-medium text-brand hover:underline"
+                className="inline-flex min-h-10 w-fit items-center text-sm font-medium text-brand hover:underline"
               >
                 {vi ? 'Thử demo' : 'Explore demo'} {title} →
               </Link>
@@ -211,6 +224,7 @@ export default function Business() {
                   const price =
                     money(plan.priceVnd) + ' / ' + billingLabel(plan, vi);
                   const selected = saved === plan.id;
+                  const viewing = pending?.id === plan.id && !selected;
                   const label =
                     (selected
                       ? vi
@@ -228,7 +242,12 @@ export default function Business() {
                   return (
                     <div
                       key={plan.id}
-                      className="flex flex-wrap items-center justify-between gap-2"
+                      className={
+                        'flex flex-wrap items-center justify-between gap-2' +
+                        (viewing
+                          ? ' -mx-2 rounded-lg bg-brand/10 px-2 py-1'
+                          : '')
+                      }
                     >
                       <p className="font-semibold tabular-nums">{price}</p>
                       {account === kind ? (
@@ -267,35 +286,48 @@ export default function Business() {
                 <div
                   aria-live="polite"
                   aria-atomic="true"
-                  className="mt-4 space-y-1 rounded-xl bg-panel-2 p-3 text-sm tabular-nums"
+                  className="mt-4 space-y-2 rounded-xl bg-panel-2 p-3 text-sm tabular-nums"
                 >
                   <p className="font-semibold">
                     {title} · {period} {vi ? 'tháng' : 'months'}
                   </p>
-                  <p>
-                    {vi ? 'Trả từng tháng' : 'Monthly payments'} ·{' '}
-                    {money(regular)}
-                  </p>
-                  {period % prepaid.months === 0 ? (
-                    <>
-                      <p>
-                        {period / prepaid.months}{' '}
-                        {vi
-                          ? 'kỳ trả trước'
-                          : period === prepaid.months
-                            ? 'prepaid term'
-                            : 'prepaid terms'}{' '}
-                        · {money(term)}
-                      </p>
-                      <p className="font-medium text-brand">
-                        {vi ? 'Chênh lệch' : 'Difference'} ·{' '}
-                        {money(regular - term)}
-                      </p>
-                    </>
-                  ) : (
+                  <dl className="space-y-1">
+                    <div className={budgetRow}>
+                      <dt>{vi ? 'Trả từng tháng' : 'Monthly payments'}</dt>
+                      <dd>{money(regular)}</dd>
+                    </div>
+                    {comparable && (
+                      <>
+                        <div className={budgetRow}>
+                          <dt>
+                            {period / prepaid.months}{' '}
+                            {vi
+                              ? 'kỳ trả trước'
+                              : period === prepaid.months
+                                ? 'prepaid term'
+                                : 'prepaid terms'}
+                          </dt>
+                          <dd>{money(term)}</dd>
+                        </div>
+                        <div className={budgetRow + ' font-medium text-brand'}>
+                          <dt>
+                            {saving > 0
+                              ? vi
+                                ? 'Tiết kiệm khi trả trước'
+                                : 'Saved by prepaying'
+                              : vi
+                                ? 'Chênh lệch'
+                                : 'Difference'}
+                          </dt>
+                          <dd>{money(saving)}</dd>
+                        </div>
+                      </>
+                    )}
+                  </dl>
+                  {!comparable && (
                     <p className="text-muted">
                       {vi
-                        ? 'Chưa đủ một kỳ 12 tháng để so sánh.'
+                        ? 'Chưa đủ một kỳ 12 tháng để so sánh với gói năm.'
                         : 'Choose 12 months to compare the annual plan.'}
                     </p>
                   )}

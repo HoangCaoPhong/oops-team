@@ -8,9 +8,13 @@ import {
   UsersRound,
 } from 'lucide-react';
 
-const plans = [
+const plans: { term: string; price: string; note?: string }[] = [
   { term: 'Hàng tháng', price: '199.000đ/tháng' },
-  { term: 'Ba tháng', price: '499.000đ/3 tháng' },
+  {
+    term: 'Ba tháng',
+    price: '499.000đ/3 tháng',
+    note: 'Tiết kiệm 98.000đ so với trả tháng',
+  },
 ];
 const organizations = ['CLB Sao Mai', 'Hiệp hội Sáng Tạo', 'Trường Sao Bắc'];
 const sampleCode = '246810';
@@ -111,6 +115,11 @@ export function ProfessionalOrganizer() {
                       {item.term}
                     </span>
                     <span className="text-lg font-bold">{item.price}</span>
+                    {item.note && (
+                      <span className="block text-xs font-medium text-emerald-300">
+                        {item.note}
+                      </span>
+                    )}
                   </span>
                 </label>
               ))}
