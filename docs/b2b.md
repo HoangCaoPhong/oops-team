@@ -22,6 +22,16 @@ Bản WIP lấy nền điều phối và phiên `6f740ce`. Bản vá Claude `000
 
 Mock lưu theo cặp loại và mã tổ chức trong `localStorage` tại `hustly-b2b-org-plans-v1`. Dữ liệu nằm trong cùng trình duyệt và origin, có thể bị sửa hoặc xóa, không đồng bộ giữa thiết bị. Không dùng nó làm bằng chứng thanh toán, danh tính hay tư cách thành viên. `business` trong mock và `enterprise` trong bộ xác minh thuộc hai giao diện khác nhau. Chưa ghép hai định danh, chưa có luồng đăng nhập, đăng xuất hoặc thu tiền thật cho gói.
 
+## WIP · Lời mời tuyển dụng (E4)
+
+`POST /api/recruitment-invitations` mặc định trả `503 not_enabled` và `Cache-Control: no-store` cho cả tạo và xem. [Hợp đồng E4](recruitment-invitations.md) chỉ cho phép ghi nhận và liệt kê lời mời của chính tổ chức. Trạng thái luôn là `recorded`, `delivery: "not-sent"`. Không gửi tin, chấm điểm, chọn ứng viên hay quyết định tuyển dụng.
+
+**Dữ liệu giả.** Chỉ kiểm thử mới truyền phiên, hồ sơ, kho trong bộ nhớ và hạn mức giả vào E4. Trang Enterprise chưa nối API. Lựa chọn gói trong trình duyệt không cấp quyền. Bộ xác minh phiên của luồng điều phối chưa được nối với E4.
+
+**Quy tắc chặt tạm thời, chờ nhóm chốt.** Mỗi tổ chức chỉ có một lời mời cho mỗi ứng viên. Thử lại cùng nội dung trả bản cũ, đổi nội dung trả `409`. Chưa mở mời lại sau từ chối. Bộ lọc chặn các mẫu email và số điện thoại nhận diện được. Tổ chức chưa xác minh hoặc bị thu hồi không được tạo hoặc xem lời mời cũ.
+
+**Trước khi mở** cần xác minh doanh nghiệp, quyền thành viên và quyền theo gói, nguồn hồ sơ có sự đồng ý của ứng viên, kho lưu bền và chính sách giữ/xóa. Cần bảo đảm quyền và sự đồng ý còn hiệu lực khi ghi, chốt hạn mức và kiểm duyệt, hoàn thiện giao diện hai phía và quy trình phản hồi. Việc gửi thông báo thuộc phạm vi riêng.
+
 ## Phần đã triển khai sau cổng quyền
 
 Ban tổ chức chọn đối tác đã duyệt, cuộc thi, vai trò, kỹ năng và hạn. Doanh nghiệp đề xuất chuyên gia và giờ. Ban tổ chức có thể đổi giờ. Đổi chuyên gia hoặc giờ sẽ hủy cả hai xác nhận cũ. Chỉ chốt khi hai người được chỉ định xác nhận riêng trên cùng đề xuất. Mỗi bên có thể từ chối trước khi chốt. Giờ phải ở tương lai, đến hết ngày hạn theo giờ Hà Nội. Chốt lịch chỉ ghi trạng thái, không gửi tin hay thêm vào lịch ngoài.
@@ -36,7 +46,7 @@ Ban tổ chức chọn đối tác đã duyệt, cuộc thi, vai trò, kỹ năn
 
 ## Kiểm tra cục bộ
 
-Dùng Node 24 có `DatabaseSync.setAuthorizer` (từ 24.10). Chạy `npm run check`, `node --test --test-concurrency=1 scripts/*.test.mjs` và `npm run test:ui`. Để kiểm riêng sau build, chạy `node --test scripts/b2b-org-plans.test.mjs scripts/b2b-auth.test.mjs scripts/expert-requests.test.mjs scripts/talent-search.test.mjs` và `node scripts/ui-expert-requests.mjs`.
+Dùng Node 24 có `DatabaseSync.setAuthorizer` (từ 24.10). Chạy `npm run check`, `node --test --test-concurrency=1 scripts/*.test.mjs` và `npm run test:ui`. Để kiểm riêng sau build, chạy `node --test scripts/b2b-org-plans.test.mjs scripts/b2b-auth.test.mjs scripts/expert-requests.test.mjs scripts/talent-search.test.mjs scripts/recruitment.test.mjs` và `node scripts/ui-expert-requests.mjs`.
 
 [scripts/expert-fixture.mjs](../scripts/expert-fixture.mjs) chỉ cấp dữ liệu giả cho test. Playwright dùng hai ngữ cảnh trình duyệt, chặn nguồn ngoài và ánh xạ đúng origin HTTP loopback sang origin HTTPS giả trong test. API test dùng hai luồng Node và tệp SQLite tạm, kiểm ghi đồng thời, thử lại, lỗi sau UPDATE và khóa cản COMMIT. Kiểm lại dữ liệu lưu sau mỗi ca hết hạn ở ranh giới commit. **Quyền thử nằm trong bộ nhớ, ngoài giao dịch SQLite.** Chưa chứng minh thu hồi nguyên tử hoặc độ bền đa máy.
 
