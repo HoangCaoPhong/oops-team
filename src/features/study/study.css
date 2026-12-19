@@ -252,6 +252,35 @@
   --course-surface: #1b322c;
 }
 
+.study-paid {
+  --course-tint: #f5cc88;
+  color: var(--color-white);
+}
+
+.study-grid + .study-paid {
+  margin-top: 28px;
+}
+
+.study-paid .study-description {
+  color: var(--color-muted);
+  margin-top: 4px;
+}
+
+.study-paid .study-card {
+  color: var(--study-text);
+  gap: 8px;
+}
+
+.study-paid .study-card-meta {
+  justify-content: space-between;
+}
+
+.study-paid strong {
+  display: block;
+  font-size: 1.05rem;
+  color: var(--course-tint);
+}
+
 .study-card {
   position: relative;
   display: flex;
