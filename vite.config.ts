@@ -16,6 +16,11 @@ function installApi(
 ) {
   server.middlewares.use(async (req, res, next) => {
     const path = req.url?.split('?')[0];
+    if (path === '/api/expert-requests') {
+      const { serveExpertRequests } =
+        await import('./server/expert-requests.mjs');
+      return serveExpertRequests(req, res);
+    }
     if (path !== '/api/ai-overview' && path !== '/api/personal-roadmap')
       return next();
     try {

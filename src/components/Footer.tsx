@@ -4,14 +4,14 @@ import { useT } from '../lib/i18n';
 import { SNAPSHOT_DATE } from '../data';
 import { fmtDate } from '../lib/format';
 
-export default function Footer() {
+export default function Footer({ local = false }: { local?: boolean }) {
   const { t, lang } = useT();
   return (
     <footer className="border-t border-line bg-ink">
       <div className="mx-auto max-w-[1440px] px-4 pt-12 pb-8 text-sm text-white/65 sm:px-6">
         <div className="grid gap-8 pb-8 md:grid-cols-3">
           <div className="space-y-4">
-            <Logo />
+            <Logo local={local} />
             <p>{t('footerLine')}</p>
           </div>
           <div className="space-y-4">
@@ -29,6 +29,7 @@ export default function Footer() {
             <Link to="/study">{t('study')}</Link>
             <Link to="/your-activities">{t('activities')}</Link>
             <Link to="/about">{t('aboutPage')}</Link>
+            <Link to="/b2b">B2B</Link>
           </div>
         </div>
         <div className="flex flex-wrap justify-between gap-4 border-t border-line pt-7">
