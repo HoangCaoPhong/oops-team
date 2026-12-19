@@ -1,7 +1,6 @@
 import { retryDelayMs } from './retryAfter.mjs';
 
-// Shared limits for the public demo when only a free Gemini key is configured.
-// There is no user identity here, so the limit is global for this instance.
+// The public demo shares limits only within this gateway instance.
 const CACHE_MS = 10 * 60 * 1000;
 const WINDOW_MS = 60_000;
 const MAX_CALLS = 20;
@@ -20,7 +19,7 @@ export function createDemoGateway() {
     valid = () => true,
   ) {
     if (signal.aborted || !valid()) return { note: 'rules' };
-    const now = Date.now();
+    const now = performance.now();
     const cached = cache.get(key);
     if (cached && now - cached.at < CACHE_MS) return { value: cached.value };
     if (now < blockedUntil)
@@ -31,20 +30,24 @@ export function createDemoGateway() {
       if (calls.length >= MAX_CALLS || flights.size >= 8)
         return { note: 'rate-limited', cooldownMs: WINDOW_MS };
       calls.push(now);
+      const startedAt = Date.now();
       const controller = new AbortController();
       flight = invoke(controller.signal)
         .then((value) => {
           if (cache.size >= 500) cache.delete(cache.keys().next().value);
-          cache.set(key, { at: Date.now(), value });
+          cache.set(key, { at: performance.now(), value });
           return { value };
         })
         .catch((error) => {
           if (error?.status === 429 || error?.status === 503) {
-            const cooldownMs = retryDelayMs(error.headers) || WINDOW_MS;
-            blockedUntil = Date.now() + cooldownMs;
+            const received = performance.now();
+            // Without a provider Date, anchor HTTP dates before the request.
+            const reference = startedAt + Math.floor(received - now);
+            const delay = retryDelayMs(error.headers, reference) || WINDOW_MS;
+            blockedUntil = Math.max(blockedUntil, received + delay);
             return {
               note: error.status === 429 ? 'rate-limited' : 'fallback',
-              cooldownMs,
+              cooldownMs: blockedUntil - received,
             };
           }
           if (/TimeoutError$/.test(error?.name)) return { note: 'timeout' };

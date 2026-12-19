@@ -38,7 +38,7 @@ Hạn đăng ký [HACK@HUSTLY](https://www.hustlyspace.com/c/6Egf9ne6yu) là ng�
 
 | Lệnh                                           | Mục đích                                                                                                                                                         |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`                                  | Chạy Vite với API tóm tắt theo quy tắc nếu chưa đặt biến môi trường.                                                                                             |
+| `npm run dev`                                  | Chạy Vite với API tóm tắt theo quy tắc nếu chưa chọn nhà cung cấp.                                                                                               |
 | `npm run dev:ai`                               | Chạy demo với Gemini khi có `GEMINI_API_KEY`.                                                                                                                    |
 | `npm run build && npm run start:ai`            | Chạy bản build cùng API tại http://127.0.0.1:8080. Dùng `npm start` cho cấu hình mặc định.                                                                       |
 | `npm run build:preview`                        | Tạo tệp `dist-preview/OOPS-Hustly.html` có thể mở trực tiếp khi ngoại tuyến. Tóm tắt theo quy tắc.                                                               |
@@ -46,7 +46,9 @@ Hạn đăng ký [HACK@HUSTLY](https://www.hustlyspace.com/c/6Egf9ne6yu) là ng�
 
 Máy chủ Node đọc `HOST` và `PORT`. Trình duyệt gửi từ khoá, ngôn ngữ, chế độ gợi ý, tổng số kết quả và mã cuộc thi tới `POST /api/ai-overview`. Nếu để trống `VITE_API_BASE_URL`, API chạy cùng địa chỉ với giao diện. Nếu dùng máy chủ khác, cần HTTPS và cấu hình CORS của máy chủ đó.
 
-Thêm `GEMINI_API_KEY` vào `.env.local` hoặc biến server của môi trường triển khai. Mặc định sử dụng `gemini-3.5-flash-lite` khi có khóa, đặt `GEMINI_MODEL` để đổi model. Chọn project Gemini Free Tier nếu muốn sử dụng quota miễn phí. Đặt `AI_PROVIDER=rules` để dùng đề và gợi ý có sẵn. Chế độ Anthropic hiện có vẫn dùng `AI_PROVIDER=anthropic`, `AI_MODEL` và `ANTHROPIC_API_KEY`.
+Mặc định, AI Summary và Lộ trình dùng quy tắc có sẵn. Chỉ đặt `GEMINI_API_KEY` trên máy chủ chưa bật Gemini. Để chọn Gemini, đặt thêm `AI_PROVIDER=gemini` hoặc chạy `npm run dev:ai` hay `npm run start:ai`. Hai lệnh này đặt sẵn `AI_PROVIDER=gemini`. Model mặc định là `gemini-3.5-flash-lite`, có thể đổi bằng `GEMINI_MODEL`. Để dùng quy tắc, chạy `npm run dev` hoặc `npm start` với `AI_PROVIDER=rules`. Lộ trình vẫn hỗ trợ `AI_PROVIDER=anthropic`, `AI_MODEL` và `ANTHROPIC_API_KEY`.
+
+Bản demo AI Summary chỉ lưu giới hạn và thời gian chờ trong bộ nhớ của từng máy chủ đang chạy. Khởi động lại sẽ mất trạng thái này. Các tiến trình không chia sẻ hạn mức. Ứng dụng không kiểm tra tài khoản có được miễn phí hay không.
 
 Bài test **Lộ trình cá nhân hóa** ở `/roadmap` có đề mẫu Khoa học dữ liệu Intern. Gemini chọn đề và đề xuất bài thực hành khi API sẵn sàng. CV PDF/TXT hoặc văn bản dán vào được đọc tại trình duyệt. Yêu cầu AI chỉ chứa nhóm kỹ năng và lựa chọn lộ trình.
 

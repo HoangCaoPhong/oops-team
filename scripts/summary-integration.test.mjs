@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { POST } from '../api/ai-overview.mjs';
+import { createOverviewHandlers } from '../server/overview.mjs';
 import { fakeStore, instance, input, response } from './summary-fixture.mjs';
 import { mockOverview } from '../server/mockOverview.mjs';
 import data from '../src/data/competitions.json' with { type: 'json' };
@@ -14,8 +15,8 @@ beforeEach((t) => {
   process.env.AI_PROVIDER = 'gemini';
   process.env.GEMINI_API_KEY = 'test-gemini-key';
 });
-function web() {
-  return POST(
+function web(handler = POST, body = query) {
+  return handler(
     new Request('https://origin.invalid/api/ai-overview', {
       method: 'POST',
       headers: {
@@ -23,7 +24,7 @@ function web() {
         'x-user': 'admin',
         'x-origin-verified': 'true',
       },
-      body: JSON.stringify(query),
+      body: JSON.stringify(body),
     }),
   );
 }
@@ -46,12 +47,28 @@ test('public rules use a Hanoi date, never the match count', async () => {
     mockOverview(query.query, items, query.lang, json.asOf).summary,
   );
 });
-test('a free Gemini key uses shared demo limits on the public entry', async () => {
+test('a configured key alone never opts Summary into Gemini', async () => {
+  delete process.env.AI_PROVIDER;
+  for (const mode of [undefined, '', '  ', 'rules', 'unknown']) {
+    if (mode !== undefined) process.env.AI_PROVIDER = mode;
+    const fallback = await web(POST, input('Finance'));
+    assert.equal((await fallback.json()).note, 'rules');
+    assert.equal(
+      (await (await instance(fakeStore()).post(query)).json()).note,
+      'rules',
+    );
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('explicit Gemini uses the public demo cache only while selected', async () => {
   const first = await (await web()).json();
   assert.equal(first.source, 'ai');
   assert.equal(first.provider, 'gemini');
   assert.deepEqual(await (await web()).json(), first);
   assert.equal(fetch.mock.callCount(), 1);
+  delete process.env.AI_PROVIDER;
+  assert.equal((await (await web()).json()).note, 'rules');
   process.env.AI_PROVIDER = 'anthropic';
   process.env.ANTHROPIC_API_KEY = 'paid';
   process.env.AI_MODEL = 'claude';
@@ -59,6 +76,75 @@ test('a free Gemini key uses shared demo limits on the public entry', async () =
   delete process.env.ANTHROPIC_API_KEY;
   assert.equal(fetch.mock.callCount(), 1);
 });
+
+const limited = (status, delay) =>
+  new Response(null, { status, headers: { 'retry-after': String(delay) } });
+
+for (const [first, last, deadline] of [
+  [429, 503, 180],
+  [503, 429, 181],
+]) {
+  test(`demo keeps the longer cooldown across ${first} then ${last}`, async (t) => {
+    const { handleOverviewRequest: handle } = createOverviewHandlers();
+    let seconds = 0;
+    t.mock.method(performance, 'now', () => seconds * 1000);
+    Date.now.mock.mockImplementation(() => start + seconds * 1000);
+    const sent = Promise.withResolvers();
+    const slow = Promise.withResolvers();
+    fetch.mock.mockImplementationOnce(() => {
+      sent.resolve();
+      return slow.promise;
+    });
+    const other = web(handle, input('Finance'));
+    await sent.promise;
+    fetch.mock.mockImplementationOnce(() =>
+      limited(first, first === 429 ? 180 : 3),
+    );
+    const early = await web(handle);
+    assert.equal(early.headers.get('retry-after'), first === 429 ? '180' : '3');
+    seconds = 1;
+    slow.resolve(limited(last, last === 429 ? 180 : 3));
+    const late = await other;
+    assert.equal(late.headers.get('retry-after'), String(deadline - 1));
+    assert.equal(
+      (await late.json()).note,
+      last === 429 ? 'rate-limited' : 'fallback',
+    );
+    for (seconds of [5, deadline - 1]) {
+      const blocked = await web(handle);
+      assert.equal(
+        blocked.headers.get('retry-after'),
+        String(deadline - seconds),
+      );
+      assert.equal(fetch.mock.callCount(), 2);
+    }
+    seconds = deadline;
+    assert.equal((await (await web(handle)).json()).source, 'ai');
+    assert.equal(fetch.mock.callCount(), 3);
+  });
+}
+
+for (const jump of [-180_000, 180_000]) {
+  test(`demo ignores a ${jump}ms wall-clock jump during and after a request`, async (t) => {
+    const { handleOverviewRequest: handle } = createOverviewHandlers();
+    let elapsed = 0;
+    t.mock.method(performance, 'now', () => elapsed);
+    fetch.mock.mockImplementationOnce(() => {
+      elapsed = 1000;
+      Date.now.mock.mockImplementation(() => start + elapsed + jump);
+      return limited(429, new Date(start + 180_000).toUTCString());
+    });
+    assert.equal((await web(handle)).headers.get('retry-after'), '179');
+    elapsed = 5000;
+    Date.now.mock.mockImplementation(() => start + elapsed - jump);
+    assert.equal((await web(handle)).headers.get('retry-after'), '175');
+    assert.equal(fetch.mock.callCount(), 1);
+    elapsed = 180_000;
+    assert.equal((await (await web(handle)).json()).source, 'ai');
+    assert.equal(fetch.mock.callCount(), 2);
+  });
+}
+
 test('the guarded plan carries the query-dependent reasons and axis', async () => {
   const json = await (await instance(fakeStore()).post(query)).json();
   assert.equal(json.axis, 'team');

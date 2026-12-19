@@ -40,7 +40,7 @@ test('model receives categories only and can choose only from the allowed questi
   const previous = process.env.AI_PROVIDER;
   const previousKey = process.env.GEMINI_API_KEY;
   const previousModel = process.env.GEMINI_MODEL;
-  process.env.AI_PROVIDER = 'gemini';
+  delete process.env.AI_PROVIDER;
   process.env.GEMINI_API_KEY = 'test-roadmap-key';
   process.env.GEMINI_MODEL = 'gemini-3.5-flash-lite';
   t.after(() => {
@@ -87,6 +87,12 @@ test('model receives categories only and can choose only from the allowed questi
     });
   });
 
+  assert.equal(
+    (await generateRoadmap(form, 'no-provider')).json.source,
+    'rules',
+  );
+  assert.equal(requests.length, 0);
+  process.env.AI_PROVIDER = 'gemini';
   const privateFields = {
     name: 'private-name',
     age: 24,

@@ -5,7 +5,7 @@ const GEMINI_DEFAULT = 'gemini-3.5-flash-lite';
 export function configuredProvider() {
   const mode = process.env.AI_PROVIDER?.trim();
   const key = process.env.GEMINI_API_KEY?.trim();
-  if ((!mode || mode === 'gemini') && key) {
+  if (mode === 'gemini' && key) {
     const model = process.env.GEMINI_MODEL?.trim() || GEMINI_DEFAULT;
     if (/^gemini-[a-z0-9][a-z0-9.-]*$/i.test(model))
       return { name: 'gemini', model, key };
