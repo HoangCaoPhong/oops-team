@@ -440,6 +440,7 @@ try {
   for (const width of [390, 1366]) {
     const ctx = await browser.newContext({
       baseURL,
+      timezoneId: 'Asia/Ho_Chi_Minh',
       viewport: { width, height: 900 },
       reducedMotion: 'reduce',
     });
@@ -454,6 +455,8 @@ try {
         : route.abort(),
     );
     const page = await ctx.newPage();
+    // Run the original axe checks in Dark at a stable point in the demo data.
+    await page.clock.setFixedTime(new Date('2026-12-18T13:00:00Z'));
     await contestReviews(page);
     await search(page, width < 1024);
     await profile(page);

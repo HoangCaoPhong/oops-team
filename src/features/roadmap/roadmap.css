@@ -407,3 +407,22 @@
     width: 22px;
   }
 }
+
+:root[data-theme='light'] .roadmap-back {
+  color: var(--color-brand);
+}
+
+:root[data-theme='light'] .roadmap-step-heading {
+  color: var(--color-white);
+}
+
+:root[data-theme='light']
+  .roadmap
+  :is(.roadmap-form, .roadmap-actions)
+  > .roadmap-muted {
+  color: var(--color-muted);
+}
+
+.roadmap-panel {
+  color-scheme: dark;
+}

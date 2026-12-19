@@ -7,6 +7,7 @@ import { byId } from '../../data';
 import { peopleByHandle } from '../../data/people';
 import {
   achievementPoints,
+  achievementRank,
   achievementRowKeys,
   creditedResults,
   currentYear,
@@ -113,7 +114,12 @@ function Metrics({
       </figure>
       <p className="mt-3 text-xs text-white/60">
         {vi ? 'Cấp độ' : 'Level'}{' '}
-        <span className="font-semibold" style={{ color: level.color }}>
+        <span
+          className="font-semibold"
+          style={{
+            color: `color-mix(in srgb, ${level.color} var(--rank-strength, 100%), black)`,
+          }}
+        >
           {vi ? level.nameVi : level.name}
         </span>
         {vi
@@ -299,7 +305,7 @@ export default function People({
                             <span className="text-white/90">{a.title}</span>
                           )}
                           <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-white/65">
-                            <ORankChip rank={a.tier} vi={vi} />
+                            <ORankChip rank={achievementRank(a)} vi={vi} />
                             {vi ? RESULT_VI[a.result] : a.result}
                             <span>{source}</span>
                           </span>

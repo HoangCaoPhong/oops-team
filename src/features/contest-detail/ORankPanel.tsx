@@ -108,7 +108,9 @@ export default function ORankPanel({
             >
               <span
                 className="w-8 text-center text-3xl leading-none font-extrabold"
-                style={{ color: RANK_COLOR[rule.rank] }}
+                style={{
+                  color: `color-mix(in srgb, ${RANK_COLOR[rule.rank]} var(--rank-strength, 100%), black)`,
+                }}
               >
                 {rule.rank}
               </span>
