@@ -1,6 +1,6 @@
 # Demo tìm kiếm và hồ sơ · 17/12/2026
 
-**Mở nhanh** bằng `npm run dev:ai` sau khi cài gói theo [README](../README.md). Trên máy có Ollama và `qwen2.5:7b`, thử tìm “khởi nghiệp” rồi chọn “Sau đại học”. Chế độ không có mô hình dùng `npm run dev`.
+**Mở nhanh** bằng `npm run dev:ai` sau khi cài gói theo [README](../README.md). Khi đã đặt `GEMINI_API_KEY` trong cấu hình máy chủ, thử tìm “khởi nghiệp” rồi chọn “Sau đại học”. Chạy `AI_PROVIDER=rules npm run dev` để xem chế độ gợi ý theo quy tắc.
 
 ## Đối chiếu với phân công
 

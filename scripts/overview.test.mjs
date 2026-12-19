@@ -18,14 +18,23 @@ async function generateOverview(body, subject) {
 }
 const request = (query, extra = {}) => ({ query, lang: 'vi', ids, ...extra });
 const reply = (plan) =>
-  Response.json({ done: true, message: { content: JSON.stringify(plan) } });
+  Response.json({
+    candidates: [
+      {
+        finishReason: 'STOP',
+        content: { parts: [{ text: JSON.stringify(plan) }] },
+      },
+    ],
+  });
 const setHanoi = (time) =>
   Date.now.mock.mockImplementation(() => Date.parse(time + '+07:00'));
 beforeEach((t) => {
   store = fakeStore();
   app = instance(store);
   delete process.env.ANTHROPIC_API_KEY;
-  process.env.AI_PROVIDER = 'ollama';
+  process.env.AI_PROVIDER = 'gemini';
+  process.env.GEMINI_API_KEY = 'test-gemini-key';
+  delete process.env.GEMINI_MODEL;
   t.mock.method(Date, 'now', () => Date.parse('2026-12-17T09:00:00Z'));
   t.mock.method(globalThis, 'fetch', async () => {
     throw Error('Unexpected provider request');
@@ -90,7 +99,8 @@ test('Retry-After rejects impossible dates, mismatched weekdays and invalid seco
 });
 
 test('no opt-in or missing server key uses explicit rules and makes no provider request', async () => {
-  for (const mode of ['', 'anthropic', 'rules', 'unrecognised']) {
+  delete process.env.GEMINI_API_KEY;
+  for (const mode of ['', 'gemini', 'anthropic', 'rules', 'unrecognised']) {
     process.env.AI_PROVIDER = mode;
     const { json } = await rulesOnly(request('default'));
     assert.equal(json.source, 'mock');
@@ -123,14 +133,18 @@ test('model can only select records, with one call for concurrent identical sear
   assert.deepEqual(await run(), a);
   assert.equal(fetch.mock.callCount(), 1);
   const [url, options] = fetch.mock.calls[0].arguments;
-  assert.equal(url, 'http://127.0.0.1:11434/api/chat');
+  assert.equal(
+    url,
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
+  );
+  assert.equal(options.headers['x-goog-api-key'], 'test-gemini-key');
   assert.equal(options.redirect, 'error');
   const sent = JSON.parse(options.body);
-  assert.equal(sent.model, 'qwen2.5:7b');
-  assert.equal(JSON.parse(sent.messages[1].content).choices.length, 2);
+  assert.equal(sent.generationConfig.responseMimeType, 'application/json');
+  assert.equal(JSON.parse(sent.contents[0].parts[0].text).choices.length, 2);
   assert.doesNotMatch(options.body, /private|test\.pdf|HACK@HUSTLY/);
   assert.equal(a.json.source, 'ai');
-  assert.equal(a.json.provider, 'ollama');
+  assert.equal(a.json.provider, 'gemini');
   assert.equal(a.json.axis, 'team');
   assert.deepEqual(
     a.json.picks.map((p) => p.id),
@@ -150,7 +164,7 @@ test('invalid or unavailable responses fall back to the current results and can 
     () => reply({ axis: 'topic', order: [2] }),
     () => reply({ axis: 'invented', order: [1] }),
     () => reply({ axis: 'team', order: [] }),
-    () => Response.json({ done: false }),
+    () => Response.json({ candidates: [{ finishReason: 'SAFETY' }] }),
     () => Response.json({}, { status: 500 }),
     () => new Response('bad data'),
     () => {
@@ -216,7 +230,7 @@ test('related suggestions never turn generic fallback picks into matches', async
   assert.deepEqual(noPick.json.picks, []);
   assert.equal(noPick.json.note, 'no-match');
   const sent = JSON.parse(fetch.mock.calls[0].arguments[1].body);
-  const { choices } = JSON.parse(sent.messages[1].content);
+  const { choices } = JSON.parse(sent.contents[0].parts[0].text);
   assert.deepEqual(
     choices.map((c) => c.title),
     ['The Earth Prize 2027'],
@@ -236,18 +250,21 @@ test('related suggestions never turn generic fallback picks into matches', async
   assert.deepEqual((await generateOverview(ideas)).json.picks, []);
 });
 
-test('an explicit Ollama truncation never poisons the idea cache', async () => {
+test('an explicit Gemini truncation never poisons the idea cache', async () => {
   const input = request('Năng lượng mặt trời trong trường', { related: true });
   const run = () => generateOverview(input, 'truncated');
-  const answer = (done_reason, index) =>
+  const answer = (finishReason, index) =>
     Response.json({
-      done: true,
-      done_reason,
-      message: { content: JSON.stringify({ index }) },
+      candidates: [
+        {
+          finishReason,
+          content: { parts: [{ text: JSON.stringify({ index }) }] },
+        },
+      ],
     });
-  fetch.mock.mockImplementation(() => answer('length', 0));
+  fetch.mock.mockImplementation(() => answer('MAX_TOKENS', 0));
   assert.equal((await run()).json.note, 'fallback');
-  fetch.mock.mockImplementation(() => answer('stop', 1));
+  fetch.mock.mockImplementation(() => answer('STOP', 1));
   const good = await run();
   assert.equal(good.json.picks[0].id, ids[1]);
   assert.deepEqual(await run(), good);
@@ -320,7 +337,7 @@ test('provider receives no unverified listings and no registration date for subm
     'deadline',
   );
   const sent = JSON.parse(fetch.mock.calls[0].arguments[1].body);
-  const { choices } = JSON.parse(sent.messages[1].content);
+  const { choices } = JSON.parse(sent.contents[0].parts[0].text);
   assert.equal(choices.length, 1);
   assert.equal(choices[0].registration, 'unknown');
   assert.ok(!('deadline' in choices[0]));
@@ -340,7 +357,7 @@ test('Blue Ocean is open without a dated registration field, including alongside
     'rule-only',
   );
   const sent = JSON.parse(fetch.mock.calls[0].arguments[1].body);
-  const { choices } = JSON.parse(sent.messages[1].content);
+  const { choices } = JSON.parse(sent.contents[0].parts[0].text);
   assert.equal(choices.length, 2);
   const [blue, acsl] = choices;
   assert.equal(blue.registration, 'open');
@@ -392,11 +409,22 @@ test('P2-06: retry the same idea after errors, including malformed zero replies'
     [reply({ index: 2 }), 'fallback'],
     [reply({ index: 0, error: true }), 'fallback'],
     [
-      Response.json({ done: 'false', message: { content: '{"index":0}' } }),
+      Response.json({
+        candidates: [
+          {
+            finishReason: 'SAFETY',
+            content: { parts: [{ text: '{"index":0}' }] },
+          },
+        ],
+      }),
       'fallback',
     ],
     [
-      Response.json({ done: true, message: { content: ['{"index":0}'] } }),
+      Response.json({
+        candidates: [
+          { finishReason: 'STOP', content: { parts: '{"index":0}' } },
+        ],
+      }),
       'fallback',
     ],
   ];
@@ -661,7 +689,7 @@ test('P2-03: climate and solar misses describe the checked subset, not the catal
 test('P2-04: both comparison paths preserve high school eligibility in both languages', async () => {
   fetch.mock.mockImplementation(() => reply({ axis: 'team', order: [1, 2] }));
   for (const lang of ['vi', 'en'])
-    for (const provider of ['rules', 'ollama']) {
+    for (const provider of ['rules', 'gemini']) {
       process.env.AI_PROVIDER = provider;
       const { json } = await generateOverview(
         request('Marketing', { ids: marketing, lang }),

@@ -120,19 +120,26 @@ test('VI/EN exact and related selections retain open registrations without sendi
     if (original === undefined) delete process.env.AI_PROVIDER;
     else process.env.AI_PROVIDER = original;
   });
-  process.env.AI_PROVIDER = 'ollama';
+  process.env.AI_PROVIDER = 'gemini';
+  process.env.GEMINI_API_KEY = 'test-gemini-key';
   const app = instance(fakeStore());
   let choices;
   fetch.mock.mockImplementation(async (_url, opts) => {
-    choices = JSON.parse(JSON.parse(opts.body).messages[1].content).choices;
+    choices = JSON.parse(
+      JSON.parse(opts.body).contents[0].parts[0].text,
+    ).choices;
     const index = choices.find((c) => c.title === blue.title)?.index;
     const plan =
       'registration' in choices[0]
         ? { axis: 'deadline', order: [index] }
         : { index };
     return Response.json({
-      done: true,
-      message: { content: JSON.stringify(plan) },
+      candidates: [
+        {
+          finishReason: 'STOP',
+          content: { parts: [{ text: JSON.stringify(plan) }] },
+        },
+      ],
     });
   });
   for (const [lang, query, related, count, total, noEvidence] of [

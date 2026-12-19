@@ -4,6 +4,30 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
+    <style>
+      html {
+        color-scheme: dark;
+        background: #0a0b0d;
+      }
+      html[data-theme='light'] {
+        color-scheme: light;
+        background: #f5f7fc;
+      }
+    </style>
+    <script>
+      // Set the canvas before Vite loads React or the stylesheet.
+      {
+        const hour = new Date().getHours();
+        let theme = hour >= 6 && hour < 18 ? 'light' : 'dark';
+        try {
+          const saved = localStorage.getItem('hustly-theme');
+          if (saved === 'light' || saved === 'dark') theme = saved;
+        } catch {
+          // Storage can be disabled in a sandboxed preview.
+        }
+        document.documentElement.dataset.theme = theme;
+      }
+    </script>
     <title>hustly.space · React demo</title>
   </head>
   <body>

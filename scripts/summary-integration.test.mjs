@@ -11,7 +11,8 @@ const query = input('Marketing');
 beforeEach((t) => {
   t.mock.method(Date, 'now', () => start);
   t.mock.method(globalThis, 'fetch', async () => response());
-  process.env.AI_PROVIDER = 'ollama';
+  process.env.AI_PROVIDER = 'gemini';
+  process.env.GEMINI_API_KEY = 'test-gemini-key';
 });
 function web() {
   return POST(
@@ -28,11 +29,13 @@ function web() {
 }
 
 test('public retries cannot request a model', async () => {
+  delete process.env.GEMINI_API_KEY;
   for (let i = 0; i < 2; i++)
     assert.equal((await (await web()).json()).source, 'mock');
   assert.equal(fetch.mock.callCount(), 0);
 });
 test('public rules use a Hanoi date, never the match count', async () => {
+  delete process.env.GEMINI_API_KEY;
   const json = await (await web()).json();
   assert.equal(json.asOf, '2026-12-18');
   const items = query.ids.map((id) =>
@@ -42,6 +45,19 @@ test('public rules use a Hanoi date, never the match count', async () => {
     json.summary,
     mockOverview(query.query, items, query.lang, json.asOf).summary,
   );
+});
+test('a free Gemini key uses shared demo limits on the public entry', async () => {
+  const first = await (await web()).json();
+  assert.equal(first.source, 'ai');
+  assert.equal(first.provider, 'gemini');
+  assert.deepEqual(await (await web()).json(), first);
+  assert.equal(fetch.mock.callCount(), 1);
+  process.env.AI_PROVIDER = 'anthropic';
+  process.env.ANTHROPIC_API_KEY = 'paid';
+  process.env.AI_MODEL = 'claude';
+  assert.equal((await (await web()).json()).note, 'rules');
+  delete process.env.ANTHROPIC_API_KEY;
+  assert.equal(fetch.mock.callCount(), 1);
 });
 test('the guarded plan carries the query-dependent reasons and axis', async () => {
   const json = await (await instance(fakeStore()).post(query)).json();
@@ -88,7 +104,7 @@ test('a mixed selection sends only eligible server records and remaps indices', 
     })
   ).json();
   const prompt = JSON.parse(fetch.mock.calls[0].arguments[1].body);
-  const content = JSON.parse(prompt.messages[1].content);
+  const content = JSON.parse(prompt.contents[0].parts[0].text);
   assert.equal(content.choices.length, 1);
   assert.equal(content.query, query.query);
   assert.equal(result.picks[0].id, query.ids[0]);

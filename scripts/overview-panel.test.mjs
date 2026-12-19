@@ -179,7 +179,7 @@ test('P2-07/08: displayed and pending summaries survive equivalent filter inputs
   const ai = () =>
     Response.json({
       source: 'ai',
-      provider: 'ollama',
+      provider: 'gemini',
       axis: 'team',
       asOf: '2027-01-15',
       serverStartedAt: now,
@@ -313,7 +313,7 @@ test('quota exhaustion explains both views without a retry button or same-query 
     t.mock.timers.tick(121_000);
     ui.submit();
     render('PUSH');
-    assert.doesNotMatch(render(), /thử lại|OpenAI|Claude|Qwen/i);
+    assert.doesNotMatch(render(), /thử lại|OpenAI|Claude|Gemini/i);
     await flush();
     assert.equal(fetch.mock.callCount(), related ? 2 : 1);
   }
@@ -740,7 +740,7 @@ for (const status of [429, 200]) {
         ...body,
         source: 'ai',
         axis: 'team',
-        provider: status === 429 ? 'ollama' : 'openai',
+        provider: status === 429 ? 'gemini' : 'openai',
       });
     const fetch = t.mock.method(globalThis, 'fetch', () => limited());
     // Exercise setup/cleanup/setup before the first request microtask.
@@ -749,7 +749,7 @@ for (const status of [429, 200]) {
     ui.render(query);
     await flush();
     assert.match(ui.render(query), /Đã đạt giới hạn/);
-    assert.doesNotMatch(ui.render(query), /OpenAI|Claude|Qwen/);
+    assert.doesNotMatch(ui.render(query), /OpenAI|Claude|Gemini/);
     t.mock.timers.tick(59000);
     ui.submit();
     ui.render(query, '', 'PUSH');
@@ -783,7 +783,7 @@ for (const status of [429, 200]) {
     assert.match(ui.render(query, filter), /aiOverview/);
     assert.match(
       ui.render(query, filter),
-      status === 429 ? /Qwen 2.5/ : /OpenAI/,
+      status === 429 ? /Gemini/ : /OpenAI/,
     );
     ui.submit();
     ui.render(query, filter);

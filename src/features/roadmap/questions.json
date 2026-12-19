@@ -1,0 +1,298 @@
+[
+  {
+    "id": "py-null",
+    "skill": "python",
+    "topic": {
+      "vi": "Xử lý giá trị thiếu",
+      "en": "Handling missing values"
+    },
+    "prompt": {
+      "vi": "Một cột tuổi có nhiều giá trị thiếu. Nên làm gì trước khi điền?",
+      "en": "An age column has many missing values. What should you do before imputing them?"
+    },
+    "choices": {
+      "vi": [
+        "Thay tất cả bằng 0 ngay",
+        "Đo tỷ lệ thiếu và kiểm tra các nhóm bị ảnh hưởng",
+        "Xóa cột mà không kiểm tra"
+      ],
+      "en": [
+        "Immediately replace all missing values with 0",
+        "Measure missingness and check which groups are affected",
+        "Drop the column without checking"
+      ]
+    },
+    "correct": 1,
+    "explanation": {
+      "vi": "Mẫu thiếu giúp bạn chọn cách điền, giữ hay loại dữ liệu phù hợp.",
+      "en": "Missingness patterns inform whether to impute, retain, or remove data."
+    }
+  },
+  {
+    "id": "py-group",
+    "skill": "python",
+    "topic": {
+      "vi": "Gộp và tổng hợp dữ liệu",
+      "en": "Grouping and aggregation"
+    },
+    "prompt": {
+      "vi": "Trong pandas, thao tác nào tính doanh thu trung bình theo cửa hàng?",
+      "en": "Which pandas operation calculates mean revenue per store?"
+    },
+    "choices": {
+      "vi": [
+        "df.groupby(\"store\")[\"revenue\"].mean()",
+        "df[\"revenue\"].mean()",
+        "df.sort_values(\"store\")"
+      ],
+      "en": [
+        "df.groupby(\"store\")[\"revenue\"].mean()",
+        "df[\"revenue\"].mean()",
+        "df.sort_values(\"store\")"
+      ]
+    },
+    "correct": 0,
+    "explanation": {
+      "vi": "groupby tạo nhóm theo cửa hàng trước khi lấy trung bình.",
+      "en": "groupby creates store groups before taking their means."
+    }
+  },
+  {
+    "id": "py-dupe",
+    "skill": "python",
+    "topic": {
+      "vi": "Kiểm tra khóa trùng",
+      "en": "Checking duplicate keys"
+    },
+    "prompt": {
+      "vi": "Mỗi đơn hàng phải có một mã duy nhất. Nên kiểm tra trùng theo cột nào?",
+      "en": "Each order must have a unique identifier. Which column should you check for duplicates?"
+    },
+    "choices": {
+      "vi": ["Tổng tiền", "Ngày mua", "Mã đơn hàng"],
+      "en": ["Total amount", "Purchase date", "Order ID"]
+    },
+    "correct": 2,
+    "explanation": {
+      "vi": "Mã đơn hàng là khóa xác định một đơn, còn ngày và số tiền có thể lặp hợp lệ.",
+      "en": "Order ID identifies one order. Dates and amounts can legitimately repeat."
+    }
+  },
+  {
+    "id": "sql-left",
+    "skill": "sql",
+    "topic": {
+      "vi": "LEFT JOIN",
+      "en": "LEFT JOIN"
+    },
+    "prompt": {
+      "vi": "Muốn giữ mọi khách hàng, kể cả người chưa đặt đơn, nên nối customers với orders bằng cách nào?",
+      "en": "How do you join customers to orders while keeping customers with zero orders?"
+    },
+    "choices": {
+      "vi": ["INNER JOIN từ customers", "LEFT JOIN từ customers", "CROSS JOIN"],
+      "en": [
+        "INNER JOIN from customers",
+        "LEFT JOIN from customers",
+        "CROSS JOIN"
+      ]
+    },
+    "correct": 1,
+    "explanation": {
+      "vi": "LEFT JOIN giữ dòng bên trái khi bảng phải không có bản ghi khớp.",
+      "en": "A LEFT JOIN keeps left-side rows even when no right-side row matches."
+    }
+  },
+  {
+    "id": "sql-having",
+    "skill": "sql",
+    "topic": {
+      "vi": "Lọc sau tổng hợp",
+      "en": "Filtering after aggregation"
+    },
+    "prompt": {
+      "vi": "Sau GROUP BY, mệnh đề nào dùng để giữ nhóm có COUNT(*) > 5?",
+      "en": "After GROUP BY, which clause keeps groups with COUNT(*) > 5?"
+    },
+    "choices": {
+      "vi": ["HAVING", "WHERE", "ORDER BY"],
+      "en": ["HAVING", "WHERE", "ORDER BY"]
+    },
+    "correct": 0,
+    "explanation": {
+      "vi": "HAVING lọc kết quả đã tổng hợp; WHERE lọc từng dòng trước khi nhóm.",
+      "en": "HAVING filters groups after aggregation. WHERE filters rows before grouping."
+    }
+  },
+  {
+    "id": "sql-unique",
+    "skill": "sql",
+    "topic": {
+      "vi": "Đếm giá trị duy nhất",
+      "en": "Counting unique values"
+    },
+    "prompt": {
+      "vi": "Cột user_id lặp lại theo lượt truy cập. Biểu thức nào đếm số người dùng khác nhau?",
+      "en": "user_id repeats across visits. Which expression counts distinct users?"
+    },
+    "choices": {
+      "vi": ["COUNT(*)", "SUM(user_id)", "COUNT(DISTINCT user_id)"],
+      "en": ["COUNT(*)", "SUM(user_id)", "COUNT(DISTINCT user_id)"]
+    },
+    "correct": 2,
+    "explanation": {
+      "vi": "DISTINCT loại mã trùng trước khi đếm các mã không rỗng.",
+      "en": "DISTINCT removes duplicate IDs before counting the non-null IDs."
+    }
+  },
+  {
+    "id": "stat-median",
+    "skill": "stats",
+    "topic": {
+      "vi": "Ảnh hưởng của ngoại lệ",
+      "en": "Effect of outliers"
+    },
+    "prompt": {
+      "vi": "Khi vài mức chi tiêu cực lớn kéo lệch phân phối, đại lượng nào thường mô tả người dùng điển hình tốt hơn?",
+      "en": "When a few very large purchases skew spending, which statistic often better describes a typical user?"
+    },
+    "choices": {
+      "vi": ["Giá trị lớn nhất", "Trung bình", "Trung vị"],
+      "en": ["Maximum", "Mean", "Median"]
+    },
+    "correct": 2,
+    "explanation": {
+      "vi": "Trung vị dựa vào thứ hạng nên ít bị kéo bởi giá trị cực đoan hơn trung bình.",
+      "en": "The median depends on ranks and is less affected by extreme values than the mean."
+    }
+  },
+  {
+    "id": "stat-association",
+    "skill": "stats",
+    "topic": {
+      "vi": "Tương quan và nhân quả",
+      "en": "Correlation and causation"
+    },
+    "prompt": {
+      "vi": "Số lần mở app tương quan với chi tiêu. Từ tương quan này có thể kết luận gì?",
+      "en": "App opens correlate with spending. What can that correlation alone establish?"
+    },
+    "choices": {
+      "vi": [
+        "Có liên hệ trong mẫu; chưa đủ kết luận nguyên nhân",
+        "Mở app chắc chắn làm tăng chi tiêu",
+        "Không thể có biến gây nhiễu"
+      ],
+      "en": [
+        "There is an association in the sample; causation is unproven",
+        "Opening the app definitely increases spending",
+        "Confounding variables cannot be present"
+      ]
+    },
+    "correct": 0,
+    "explanation": {
+      "vi": "Một biến thứ ba có thể tác động đến cả số lần mở app lẫn chi tiêu.",
+      "en": "A third variable may affect both app opens and spending."
+    }
+  },
+  {
+    "id": "stat-chart",
+    "skill": "stats",
+    "topic": {
+      "vi": "Đọc phân phối",
+      "en": "Reading distributions"
+    },
+    "prompt": {
+      "vi": "Muốn xem hình dạng phân phối của thời gian giao hàng, biểu đồ nào phù hợp?",
+      "en": "Which chart helps you inspect the shape of a delivery-time distribution?"
+    },
+    "choices": {
+      "vi": ["Biểu đồ tròn", "Histogram", "Sơ đồ mạng"],
+      "en": ["Pie chart", "Histogram", "Network diagram"]
+    },
+    "correct": 1,
+    "explanation": {
+      "vi": "Histogram nhóm các giá trị số vào khoảng để cho thấy phân bố và độ lệch.",
+      "en": "A histogram groups numeric values into bins to show spread and skew."
+    }
+  },
+  {
+    "id": "ml-split",
+    "skill": "ml",
+    "topic": {
+      "vi": "Tập kiểm tra độc lập",
+      "en": "Independent test data"
+    },
+    "prompt": {
+      "vi": "Bạn chọn siêu tham số nhiều lần. Nên dùng tập test cuối vào lúc nào?",
+      "en": "You tune hyperparameters repeatedly. When should you use the final test set?"
+    },
+    "choices": {
+      "vi": [
+        "Để chọn siêu tham số sau mỗi lượt",
+        "Sau khi chốt quy trình và mô hình",
+        "Để huấn luyện mô hình ban đầu"
+      ],
+      "en": [
+        "To choose hyperparameters after each run",
+        "After finalizing the pipeline and model",
+        "To train the initial model"
+      ]
+    },
+    "correct": 1,
+    "explanation": {
+      "vi": "Giữ test độc lập để đo kết quả cuối; dùng validation hoặc cross-validation khi chọn mô hình.",
+      "en": "Keep the test set independent for final evaluation. Tune using validation or cross-validation."
+    }
+  },
+  {
+    "id": "ml-recall",
+    "skill": "ml",
+    "topic": {
+      "vi": "Độ bao phủ lớp dương",
+      "en": "Positive-class recall"
+    },
+    "prompt": {
+      "vi": "Trong bài toán phát hiện lỗi, bỏ sót sản phẩm lỗi rất tốn kém. Nên theo dõi chỉ số nào để đo tỷ lệ lỗi thật được phát hiện?",
+      "en": "Missing defective items is costly. Which metric measures the fraction of real defects detected?"
+    },
+    "choices": {
+      "vi": ["Recall", "Precision", "Tỷ lệ dự đoán lớp âm"],
+      "en": ["Recall", "Precision", "Predicted negative rate"]
+    },
+    "correct": 0,
+    "explanation": {
+      "vi": "Recall = TP / (TP + FN), phản ánh số trường hợp dương thật được tìm thấy.",
+      "en": "Recall = TP / (TP + FN), measuring how many real positives were detected."
+    }
+  },
+  {
+    "id": "ml-leak",
+    "skill": "ml",
+    "topic": {
+      "vi": "Rò rỉ dữ liệu",
+      "en": "Data leakage"
+    },
+    "prompt": {
+      "vi": "Khi dự đoán khách sẽ hủy đơn lúc mới đặt, biến nào có nguy cơ rò rỉ?",
+      "en": "When predicting cancellation at order time, which feature risks leakage?"
+    },
+    "choices": {
+      "vi": [
+        "Giá niêm yết lúc đặt",
+        "Loại thiết bị lúc đặt",
+        "Lý do hủy ghi sau khi hủy"
+      ],
+      "en": [
+        "Listed price at order time",
+        "Device type at order time",
+        "Cancellation reason recorded after cancellation"
+      ]
+    },
+    "correct": 2,
+    "explanation": {
+      "vi": "Lý do hủy chỉ có sau thời điểm dự đoán và tiết lộ kết quả cần dự đoán.",
+      "en": "The cancellation reason is only available after prediction time and reveals the target outcome."
+    }
+  }
+]

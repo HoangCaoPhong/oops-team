@@ -5,6 +5,7 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serveOverview } from './overview.mjs';
+import { serveRoadmap } from './roadmap.mjs';
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -13,6 +14,7 @@ const root = path.resolve(
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
   '.css': 'text/css',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
@@ -42,6 +44,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 async function handle(req, res) {
   const url = new URL(req.url || '/', 'http://x');
   if (url.pathname === '/api/ai-overview') return serveOverview(req, res);
+  if (url.pathname === '/api/personal-roadmap') return serveRoadmap(req, res);
   if (url.pathname.startsWith('/api/')) {
     res.writeHead(404).end('Not found');
     return;

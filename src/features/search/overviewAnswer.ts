@@ -98,7 +98,7 @@ export function readAnswer(
   }
   if (
     answer?.source !== 'ai' ||
-    !['ollama', 'anthropic', 'openai'].includes(answer.provider ?? '') ||
+    !['gemini', 'anthropic', 'openai'].includes(answer.provider ?? '') ||
     !answer.axis ||
     !axes.includes(answer.axis) ||
     (related && answer.axis !== 'topic') ||

@@ -206,12 +206,17 @@ function mockIdea(t, index) {
   t.after(() => {
     app = undefined;
   });
-  process.env.AI_PROVIDER = 'ollama';
+  process.env.AI_PROVIDER = 'gemini';
+  process.env.GEMINI_API_KEY = 'test-gemini-key';
   t.after(() => (process.env.AI_PROVIDER = 'rules'));
   t.mock.method(globalThis, 'fetch', async () =>
     Response.json({
-      done: true,
-      message: { content: JSON.stringify({ index }) },
+      candidates: [
+        {
+          finishReason: 'STOP',
+          content: { parts: [{ text: JSON.stringify({ index }) }] },
+        },
+      ],
     }),
   );
 }
@@ -299,7 +304,7 @@ test('P2-05: on delivery only drop the expired pick in both rules and AI compari
   Date.now.mock.mockImplementation(() => cutoff - 1000);
   const { json } = await generateOverview(marketing);
   Date.now.mock.mockImplementation(() => cutoff + 60_000);
-  const ai = { ...json, source: 'ai', provider: 'ollama', axis: 'team' };
+  const ai = { ...json, source: 'ai', provider: 'gemini', axis: 'team' };
   for (const answer of [json, ai]) {
     assert.deepEqual(readAnswer(answer, marketing, 999).picks, json.picks);
     const late = readAnswer(answer, marketing, 1000);
@@ -335,7 +340,7 @@ test('a date-only idea leaves confirmed-open suggestions on Hanoi rollover, resu
   const answer = {
     source: 'ai',
     axis: 'topic',
-    provider: 'ollama',
+    provider: 'gemini',
     picks: [{ id: input.ids[0] }],
     asOf: '2027-01-09',
     serverStartedAt: Date.parse('2027-01-09T23:59:59+07:00'),
@@ -401,7 +406,7 @@ test('a timestamp without asOf still uses the server clock for the original sele
   const answer = {
     source: 'ai',
     axis: 'team',
-    provider: 'ollama',
+    provider: 'gemini',
     picks: marketing.ids.map((id) => ({ id })),
     serverStartedAt: Date.parse('2027-01-15T04:59:59+07:00'),
   };

@@ -1,14 +1,16 @@
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { FolderPlus, Menu, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Logo from './Logo';
 import Footer from './Footer';
+import ThemePicker from '../features/theme/ThemePicker';
 import Avatar from './Avatar';
 import { useMemoryOnly, useStore } from '../lib/store';
 import { useT } from '../lib/i18n';
 
 export default function Layout() {
   const { t, lang, toggle } = useT();
+  const [temporaryTheme, setTemporaryTheme] = useState(false);
   const meName = useStore((s) => s.me.name);
   const memoryOnly = useMemoryOnly();
   const [open, setOpen] = useState(false);
@@ -21,9 +23,47 @@ export default function Layout() {
     window.addEventListener('scroll', update, { passive: true });
     return () => window.removeEventListener('scroll', update);
   }, []);
+  useEffect(() => {
+    if (!open) return;
+    const nav = document.getElementById('site-nav');
+    if (!nav) return;
+    nav.scrollTop = 0;
+    if (!nav.contains(document.activeElement))
+      nav.querySelector('a')?.focus({ preventScroll: true });
+    const observer = new ResizeObserver(() => {
+      nav.querySelector(':focus-visible')?.scrollIntoView({ block: 'nearest' });
+    });
+    observer.observe(nav);
+
+    // The desktop copies of the actions are still part of the open menu.
+    const dismissOutside = (event: Event) => {
+      if (
+        event.target instanceof Element &&
+        !event.target.closest(
+          '#site-nav, #theme-warning, [aria-controls="site-nav"], [data-nav-action]',
+        )
+      )
+        setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      setOpen(false);
+      if (nav.contains(document.activeElement)) menu.current?.focus();
+    };
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('focusin', dismissOutside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('focusin', dismissOutside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
   const langButton = (
     <button
       type="button"
+      data-nav-action="language"
       onClick={toggle}
       aria-label={
         lang === 'vi' ? 'Switch to English' : 'Chuyển sang tiếng Việt'
@@ -35,9 +75,10 @@ export default function Layout() {
   );
   const create = (
     <a
+      data-nav-action="create"
       href="https://www.hustlyspace.com/auth/login"
       rel="noreferrer"
-      className="btn-white inline-flex h-9 items-center justify-center gap-5 pr-7 pl-4 !text-[13px]"
+      className="btn-white inline-flex h-9 items-center justify-center gap-5 pr-7 pl-4 !text-[13px] lg:max-xl:gap-2 lg:max-xl:pr-4"
     >
       <FolderPlus size={14} />
       {t('createProject')}
@@ -52,28 +93,41 @@ export default function Layout() {
       }
     >
       <header
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && open) {
-            setOpen(false);
-            menu.current?.focus();
+        onBlur={(e) => {
+          const next = e.relatedTarget;
+          const action = e.target.dataset.navAction;
+          // Crossing lg hides the focused action and reveals its other copy.
+          if (open && action && !next && !e.target.getClientRects().length) {
+            const copies = e.currentTarget.querySelectorAll<HTMLElement>(
+              `[data-nav-action="${action}"]`,
+            );
+            for (const copy of copies) if (copy !== e.target) copy.focus();
           }
         }}
         className={
           'sticky top-0 z-20 ' +
+          (open ? 'menu-open ' : '') +
           (scrolled || open
             ? 'bg-ink/95 backdrop-blur-md shadow-[0_1px_0_#ffffff15]'
             : '')
         }
       >
-        <div className="relative mx-auto flex h-16 max-w-[1440px] items-center justify-between px-4 sm:px-6">
-          <div onClick={() => setOpen(false)}>
-            <Logo />
+        <div className="mx-auto flex h-[var(--bar-height,4rem)] max-w-[1440px] items-center justify-between px-3 min-[375px]:px-4 sm:px-6 lg:relative">
+          <div className="flex items-center gap-1 sm:gap-4">
+            <div onClick={() => setOpen(false)}>
+              <Logo />
+            </div>
+            <ThemePicker
+              lang={lang}
+              temporary={temporaryTheme}
+              onTemporaryChange={setTemporaryTheme}
+            />
           </div>
           <nav
             id="site-nav"
             onClick={() => setOpen(false)}
             aria-label={lang === 'vi' ? 'Điều hướng chính' : 'Main navigation'}
-            className={`absolute top-full left-0 w-full flex-col gap-3 bg-ink px-5 pb-5 text-sm text-white/70 ${open ? 'flex' : 'hidden'} lg:static lg:flex lg:w-auto lg:flex-row lg:gap-4 xl:gap-8 lg:bg-transparent lg:p-0`}
+            className={`absolute top-full left-0 max-h-[calc(100dvh-var(--bar-height,4rem))] w-full grid-cols-1 gap-3 overflow-y-auto scroll-py-1.5 [@media(height<25rem)]:grid-cols-2 [@media(height<25rem)]:gap-y-2 bg-ink px-5 pt-1.5 pb-5 text-sm text-white/70 ${open ? 'grid' : 'hidden'} lg:static lg:flex lg:max-h-none lg:w-auto lg:flex-row lg:gap-4 lg:overflow-visible xl:gap-8 lg:bg-transparent lg:p-0`}
           >
             <Link
               to="/"
@@ -125,18 +179,21 @@ export default function Layout() {
             >
               {t('activities')}
             </Link>
-            <div className="flex gap-3 lg:hidden">
+            <NavLink to="/about" className="nav-item">
+              {t('aboutPage')}
+            </NavLink>
+            <div className="col-span-full flex gap-3 lg:hidden">
               {create}
               {langButton}
             </div>
           </nav>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 min-[375px]:gap-2">
             <div className="hidden items-center gap-2 lg:flex">
               {create}
               {langButton}
             </div>
             <a
-              className="px-3 py-2 text-sm font-medium hover:underline sm:px-4"
+              className="flex min-h-9 items-center text-sm font-medium hover:underline sm:px-4 sm:whitespace-nowrap"
               href="https://www.hustlyspace.com/auth/login"
               rel="noreferrer"
             >
@@ -144,6 +201,7 @@ export default function Layout() {
             </a>
             <Link
               to="/me"
+              onClick={() => setOpen(false)}
               aria-label={t('myProfile')}
               title={t('myProfile')}
               className="rounded-full"
@@ -162,6 +220,17 @@ export default function Layout() {
             </button>
           </div>
         </div>
+        {temporaryTheme && (
+          <p
+            id="theme-warning"
+            role="alert"
+            className="bg-ink px-4 py-2 text-center text-sm text-amber-200 max-lg:[@media(height<10.5rem)]:py-1"
+          >
+            {lang === 'vi'
+              ? 'Không lưu được giao diện. Lựa chọn chỉ áp dụng trong tab này đến khi tải lại.'
+              : 'Theme could not be saved. It only applies in this tab until you reload.'}
+          </p>
+        )}
       </header>
       <main className="mx-auto max-w-[1440px] px-4 pb-10 sm:px-6">
         {memoryOnly && (

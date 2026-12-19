@@ -10,8 +10,14 @@ export const ids = [
 export const input = (query) => ({ query, ids, lang: 'vi' });
 export const response = () =>
   Response.json({
-    done: true,
-    message: { content: JSON.stringify({ axis: 'team', order: [1] }) },
+    candidates: [
+      {
+        finishReason: 'STOP',
+        content: {
+          parts: [{ text: JSON.stringify({ axis: 'team', order: [1] }) }],
+        },
+      },
+    ],
   });
 
 export function fakeStore() {

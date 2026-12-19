@@ -34,7 +34,7 @@ import {
 import { useT } from '../../lib/i18n';
 
 const providerNames = {
-  ollama: 'Qwen 2.5',
+  gemini: 'Gemini',
   anthropic: 'Claude',
   openai: 'OpenAI',
 };

@@ -164,7 +164,7 @@ async function ideas(page) {
       await route.fulfill({
         json: {
           source: 'ai',
-          provider: 'ollama',
+          provider: 'gemini',
           axis: 'topic',
           asOf: '2026-12-18',
           serverStartedAt: Date.parse('2026-12-18T09:00:00Z'),
@@ -196,6 +196,89 @@ async function ideas(page) {
   await page.locator(overview).waitFor();
   assert.equal(await page.locator('[id^="comp-"]').count(), 4);
   assert.equal(await page.getByText('Gợi ý thử nghiệm').count(), 0);
+}
+
+async function landscapeMenu(page) {
+  const original = page.viewportSize();
+  const menu = button(page, 'Menu');
+  const nav = page.locator('#site-nav');
+  for (const width of [568, 390]) {
+    await page.setViewportSize({ width, height: 320 });
+    for (const lang of ['vi', 'en']) {
+      await menu.press('Space');
+      await nav.locator('a:focus').waitFor();
+      // Measure before focusing a control can scroll it into view.
+      const clipped = await nav.evaluate((el) => {
+        const bounds = el.getBoundingClientRect();
+        const bottom = Math.min(bounds.bottom, globalThis.innerHeight);
+        return [...el.querySelectorAll('a, button')]
+          .filter((item) => {
+            const r = item.getBoundingClientRect();
+            return !r.height || r.top < bounds.top || r.bottom > bottom;
+          })
+          .map((item) => item.textContent);
+      });
+      assert.deepEqual(
+        clipped,
+        [],
+        'Clipped menu at ' + width + 'x320 (' + lang + ')',
+      );
+      const action =
+        lang === 'vi' ? 'Switch to English' : 'Chuyển sang tiếng Việt';
+      await button(page, action).press('Enter');
+    }
+  }
+  await page.setViewportSize({ width: 320, height: 240 });
+  await menu.press('Enter');
+  await nav.locator('a:focus').waitFor();
+  const count = await nav.locator('a, button').count();
+  for (let i = 1; i < count; i++) await page.keyboard.press('Tab');
+  const last = nav.locator('button:focus');
+  const rect = await last.boundingBox();
+  assert(
+    rect && rect.y >= 64 && rect.y + rect.height <= 240,
+    'Tab reveals language button',
+  );
+  await page.keyboard.press('Escape');
+  assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+  assert(await menu.evaluate((el) => el.matches(':focus')));
+  await page.setViewportSize(original);
+}
+
+async function about(page) {
+  await page.goto('/projects');
+  const menu = button(page, 'Menu');
+  const nav = page.locator('#site-nav');
+  const mobile = await menu.isVisible();
+  if (mobile) {
+    await landscapeMenu(page);
+    await menu.press('Enter');
+    await nav.locator('a:focus').waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    await menu.press('Enter');
+  }
+  await link(nav, 'Giới thiệu').press('Enter');
+  await page.waitForURL('**/about');
+  await page.locator('h1:focus').waitFor();
+  if (mobile) assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+  const team = page.getByRole('region', { name: 'Về chúng mình' });
+  assert.equal(await team.getByRole('listitem').count(), 3);
+  const project = page.getByRole('region', { name: 'Về dự án' });
+  assert.equal(await project.getByRole('link').count(), 3);
+  await check(page, 'about');
+  await link(project, 'So sánh các mùa thi').click();
+  await page.getByRole('button', { name: 'O-Rank', pressed: true }).waitFor();
+  await link(page.locator('footer'), 'Giới thiệu').click();
+  await page.waitForURL('**/about');
+  await page.reload();
+  if (mobile) await menu.click();
+  await button(page, 'Switch to English').click();
+  await page.getByRole('heading', { name: 'About Us' }).waitFor();
+  await page.getByRole('heading', { name: 'About the Project' }).waitFor();
+  await check(page, 'about English');
+  if (mobile) await menu.click();
+  await button(page, 'Chuyển sang tiếng Việt').click();
 }
 
 async function contestRankNavigation(page) {
@@ -288,7 +371,7 @@ async function overviewStates(ctx) {
   const url = '/?q=Marketing';
   const ai = {
     source: 'ai',
-    provider: 'ollama',
+    provider: 'gemini',
     axis: 'team',
     summary: 'UNTRUSTED',
     picks: [{ id: 'blue-ocean-2027', reason: 'UNTRUSTED' }],
@@ -674,7 +757,7 @@ async function recovery(page) {
   const api = '**/api/ai-overview';
   const answer = {
     source: 'ai',
-    provider: 'ollama',
+    provider: 'gemini',
     axis: 'team',
     summary: 'WRONG',
     picks: [{ id: 'hack-at-hustly', reason: 'wrong' }],
@@ -842,6 +925,7 @@ try {
   for (const width of [390, 1366]) {
     const ctx = await browser.newContext({
       baseURL,
+      timezoneId: 'Asia/Ho_Chi_Minh',
       viewport: { width, height: 900 },
       reducedMotion: 'reduce',
     });
@@ -856,12 +940,15 @@ try {
         : route.abort(),
     );
     const page = await ctx.newPage();
+    // Run the original axe checks in Dark at a stable point in the demo data.
+    await page.clock.setFixedTime(new Date('2026-12-18T13:00:00Z'));
     await contestReviews(page);
     await search(page, width < 1024);
     await profile(page);
     await connections(page);
     await ideas(page);
     await contestRanking(page);
+    await about(page);
     await contestRankNavigation(page);
     await study(page, width < 1024);
     await overviewStates(ctx);
@@ -870,7 +957,7 @@ try {
     console.log(
       'PASS',
       width,
-      'contest reviews, search, profile, social, contest ranking, response ordering, retry, storage recovery and Study',
+      'contest reviews, search, profile, social, contest ranking, about, response ordering, retry, storage recovery and Study',
     );
   }
   assert.deepEqual(errors, []);

@@ -53,14 +53,17 @@ function nodePair(payload = json) {
 }
 
 beforeEach((t) => {
-  process.env.AI_PROVIDER = 'ollama';
+  process.env.AI_PROVIDER = 'gemini';
+  process.env.GEMINI_API_KEY = 'test-gemini-key';
   t.mock.method(globalThis, 'fetch', async () => response());
 });
 
 test('default Web, Node and standalone entries cannot be enabled by headers, extra arguments or provider selection', async () => {
   const store = fakeStore();
   const config = { enabled: true, store, verify: () => principal('alice') };
-  for (const provider of ['ollama', 'openai']) {
+  // Without a free Gemini key, the default entries have no demo limits.
+  delete process.env.GEMINI_API_KEY;
+  for (const provider of ['gemini', 'openai']) {
     process.env.AI_PROVIDER = provider;
     assert.equal((await decode(POST(direct(), config))).note, 'rules');
     assert.equal((await generateOverview(body, config)).json.note, 'rules');
@@ -212,7 +215,8 @@ test('a late 429 after cancellation locks every worker for the remaining Retry-A
   assert.equal((await decode(b.post(body, 'bob'))).note, 'rate-limited');
   controller.abort();
   assert.equal((await pending).source, 'mock');
-  assert.equal(upstream.aborted, false); // drain for provider accounting, bounded by its own timeout
+  // Remote transports abort with the last waiter. The store still settles the late reply.
+  assert.equal(upstream.aborted, true);
   assert.equal(store.state.pending, true);
   assert.equal((await decode(b.post(body, 'bob'))).note, 'rate-limited');
   finish.resolve(
