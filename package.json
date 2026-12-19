@@ -21,7 +21,7 @@
     "start:ai": "AI_PROVIDER=gemini HOST=127.0.0.1 node --env-file-if-exists=.env.local server/serve.mjs",
     "smoke": "node scripts/smoke.mjs",
     "test": "node --test scripts/*.test.mjs",
-    "test:ui": "npm run build && node scripts/ui.mjs && node scripts/ui-discovery.mjs && node scripts/ui-theme.mjs",
+    "test:ui": "npm run build && node scripts/ui.mjs && node scripts/ui-discovery.mjs && node scripts/ui-theme.mjs && node scripts/ui-expert-requests.mjs && node scripts/ui-b2b.mjs",
     "build:preview": "VITE_ROUTER=memory vite build --base ./ --outDir dist-preview && node scripts/portable.mjs"
   },
   "dependencies": {
