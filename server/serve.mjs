@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serveExpertRequests } from './expert-requests.mjs';
 import { serveOverview } from './overview.mjs';
+import { servePromotions } from './promotions.mjs';
 import { serveRoadmap } from './roadmap.mjs';
 import { serveTalentSearch } from './talent.mjs';
 import { serveRecruitment } from './recruitment.mjs';
@@ -54,6 +55,8 @@ async function handle(req, res, experts) {
   if (url.pathname === '/api/expert-requests')
     return serveExpertRequests(req, res, experts);
   if (url.pathname === '/api/ai-overview') return serveOverview(req, res);
+  if (url.pathname === '/api/contest-promotions')
+    return servePromotions(req, res);
   if (url.pathname === '/api/personal-roadmap') return serveRoadmap(req, res);
   if (url.pathname === '/api/talent-search') return serveTalentSearch(req, res);
   if (url.pathname === '/api/recruitment-invitations')

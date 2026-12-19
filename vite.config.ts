@@ -21,6 +21,14 @@ function installApi(
         await import('./server/expert-requests.mjs');
       return serveExpertRequests(req, res);
     }
+    if (path === '/api/contest-promotions') {
+      try {
+        const { servePromotions } = await import('./server/promotions.mjs');
+        return await servePromotions(req, res);
+      } catch (err) {
+        return next(err);
+      }
+    }
     if (
       path !== '/api/ai-overview' &&
       path !== '/api/personal-roadmap' &&
