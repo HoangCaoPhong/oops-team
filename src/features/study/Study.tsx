@@ -17,6 +17,7 @@ import { useStore } from '../../lib/store';
 import { fold } from '../../lib/format';
 import hero from './study-hero.webp';
 import { courses, lessonKey, topics } from './courses';
+import { checkedAt, codeLearnCourses } from './codelearn';
 import './study.css';
 
 const icons: Record<string, typeof Mic> = {
@@ -28,7 +29,14 @@ const icons: Record<string, typeof Mic> = {
   'judge-qa': Speech,
 };
 
-const filters = ['all', 'pitch', 'build', 'product', 'started'] as const;
+const filters = [
+  'all',
+  'pitch',
+  'build',
+  'product',
+  'paid',
+  'started',
+] as const;
 
 export default function Study() {
   const lang = useStore((s) => s.lang);
@@ -42,6 +50,10 @@ export default function Study() {
   const filter =
     filters.find((value) => value === params.get('topic')) ?? 'all';
   const terms = fold(query).match(/[a-z0-9]+/g) ?? [];
+  const matchesQuery = (text: string) => {
+    const normalized = fold(text).replace(/[^a-z0-9]+/g, ' ');
+    return terms.every((term) => normalized.includes(term));
+  };
   const replaceFilters = (next: URLSearchParams) =>
     navigate({ search: next.toString(), hash }, { replace: true });
   const update = (key: string, value: string) => {
@@ -64,17 +76,23 @@ export default function Study() {
         course.title[lang],
         course.summary[lang],
         topics[course.topic][lang],
+        'miễn phí free',
         course.id,
         course.id.replaceAll('-', ''),
       ].join(' ');
-      const matches = fold(copy).replace(/[^a-z0-9]+/g, ' ');
       return (
-        terms.every((term) => matches.includes(term)) &&
+        matchesQuery(copy) &&
         (filter === 'all' ||
           filter === course.topic ||
           (filter === 'started' && (done > 0 || quizDone)))
       );
     });
+  const paid = codeLearnCourses.filter(
+    ({ title }) =>
+      (filter === 'all' || filter === 'paid' || filter === 'build') &&
+      matchesQuery(`CodeLearn ${title} trả phí paid ${topics.build[lang]}`),
+  );
+  const count = visible.length + paid.length;
 
   return (
     <div className="study">
@@ -150,20 +168,24 @@ export default function Study() {
                 ? vi
                   ? 'Tất cả'
                   : 'All courses'
-                : value === 'started'
+                : value === 'paid'
                   ? vi
-                    ? 'Tiến độ của tôi'
-                    : 'My progress'
-                  : topics[value][lang]}
+                    ? 'Trả phí'
+                    : 'Paid'
+                  : value === 'started'
+                    ? vi
+                      ? 'Tiến độ của tôi'
+                      : 'My progress'
+                    : topics[value][lang]}
             </button>
           ))}
         </div>
         <p className="study-count" role="status">
           {vi
-            ? `${visible.length} khóa học`
-            : `${visible.length} ${visible.length === 1 ? 'course' : 'courses'}`}
+            ? `${count} khóa học`
+            : `${count} ${count === 1 ? 'course' : 'courses'}`}
         </p>
-        {visible.length === 0 ? (
+        {count === 0 && (
           <div className="study-empty">
             <p>
               {filter === 'started' && !query.trim()
@@ -182,7 +204,8 @@ export default function Study() {
               {vi ? 'Xem tất cả khóa học' : 'View all courses'}
             </button>
           </div>
-        ) : (
+        )}
+        {visible.length > 0 && (
           <div className="study-grid">
             {visible.map(({ course, done, quizDone }) => {
               const Icon = icons[course.id];
@@ -199,7 +222,9 @@ export default function Study() {
                   <div className="study-card-icon">
                     <Icon size={25} aria-hidden="true" />
                   </div>
-                  <p className="study-topic">{topics[course.topic][lang]}</p>
+                  <p className="study-topic">
+                    {topics[course.topic][lang]} · {vi ? 'Miễn phí' : 'Free'}
+                  </p>
                   <h3>
                     <Link to={`/study/${course.id}`}>{course.title[lang]}</Link>
                   </h3>
@@ -231,6 +256,63 @@ export default function Study() {
               );
             })}
           </div>
+        )}
+        {paid.length > 0 && (
+          <section className="study-paid" aria-labelledby="study-paid-title">
+            <h2 id="study-paid-title">
+              {vi ? 'Khóa học trả phí' : 'Paid courses'}
+            </h2>
+            <p className="study-description">
+              {vi
+                ? 'Giá tham khảo ghi nhận vào '
+                : 'Reference prices checked on '}
+              <time dateTime={checkedAt}>
+                {new Date(checkedAt).toLocaleString(vi ? 'vi-VN' : 'en-GB', {
+                  timeZone: 'Asia/Ho_Chi_Minh',
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}{' '}
+                (UTC+7)
+              </time>
+              {vi
+                ? '. Xem giá hiện tại và đăng ký trực tiếp trên CodeLearn.'
+                : '. Check current prices and enroll directly on CodeLearn.'}
+            </p>
+            <div className="study-grid">
+              {paid.map(({ title, url, priceVnd }) => (
+                <article className="study-card" key={url}>
+                  <p className="study-topic">
+                    {vi ? 'Nhà cung cấp' : 'Provider'} · CodeLearn
+                  </p>
+                  <h3>
+                    <a href={url} target="_blank" rel="noopener noreferrer">
+                      <span lang="vi">{title}</span>
+                      <span className="sr-only">
+                        {vi
+                          ? ' trên CodeLearn (mở tab mới)'
+                          : ' on CodeLearn (opens in a new tab)'}
+                      </span>
+                    </a>
+                  </h3>
+                  <div className="study-card-meta">
+                    <div>
+                      {vi ? 'Giá tham khảo' : 'Reference price'}
+                      <strong>
+                        {priceVnd.toLocaleString(vi ? 'vi-VN' : 'en-US')} ₫
+                      </strong>
+                    </div>
+                    <span>
+                      {vi ? 'Xem trên CodeLearn' : 'View on CodeLearn'}
+                      <ExternalLink size={15} aria-hidden="true" />
+                    </span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
         )}
       </section>
 

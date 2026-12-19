@@ -1189,6 +1189,8 @@ async function study(page, mobile) {
     .getByRole('link', { name: 'Học tập', exact: true });
   assert.equal(await studyTab.getAttribute('aria-current'), 'page');
   await button(page, 'Switch to English').click();
+  await page.getByText('Paid courses', { exact: true }).waitFor();
+  await page.getByText('Provider · CodeLearn').first().waitFor();
   if (mobile) await button(page, 'Menu').click();
   await link(page.locator('#site-nav'), 'Study').waitFor();
   await button(page, 'Chuyển sang tiếng Việt').click();
@@ -1196,10 +1198,56 @@ async function study(page, mobile) {
   await link(page, 'Khám phá khóa học').click();
   await page.waitForURL('**/study?topic=build#study-catalog');
   const catalog = page.locator('#study-catalog');
+  await button(catalog, 'Trả phí').click();
+  await page.waitForURL('**/study?topic=paid#study-catalog');
+  const paid = catalog.getByRole('region', {
+    name: 'Khóa học trả phí',
+    exact: true,
+  });
+  await paid.getByText(/Giá tham khảo.*Xem giá hiện tại/).waitFor();
+  assert.match(await paid.locator('time').innerText(), /17:55.*19\/12\/2026/);
+  assert.equal(
+    await paid.locator('time').getAttribute('datetime'),
+    '2026-12-19T17:55:00+07:00',
+  );
+  assert.equal(await catalog.getByRole('article').count(), 3);
+  assert.equal(await paid.locator('button, form, input').count(), 0);
+  for (const [title, slug, price] of [
+    [
+      'Scratch cho học sinh mới bắt đầu',
+      'scratch-cho-nguoi-moi-bat-dau',
+      '249.000 ₫',
+    ],
+    ['Scratch Nâng Cao', 'scratch-nang-cao', '399.000 ₫'],
+    [
+      'JavaScript cho người mới bắt đầu',
+      'javascript-cho-nguoi-moi-bat-dau',
+      '499.000 ₫',
+    ],
+  ]) {
+    const card = paid.getByRole('article').filter({ hasText: title });
+    await card.getByText('Nhà cung cấp · CodeLearn').waitFor();
+    const external = card.getByRole('link');
+    assert.equal(
+      await external.getAttribute('href'),
+      'https://codelearn.io/learning/' + slug,
+    );
+    assert.equal(await external.getAttribute('target'), '_blank');
+    assert.match(await external.getAttribute('rel'), /\bnoreferrer\b/);
+    assert.equal(await card.locator('strong').innerText(), price);
+  }
+  await check(page, 'CodeLearn links');
+  const query = page.getByRole('searchbox', { name: 'Tìm khóa học' });
+  await query.fill('scratch nang cao');
+  await paid.getByRole('link', { name: /Scratch Nâng Cao/ }).waitFor();
+  assert.equal(await catalog.getByRole('article').count(), 1);
+  await button(catalog, 'Tiến độ của tôi').click();
+  await catalog.locator('.study-empty').waitFor();
+  assert.equal(await paid.count(), 0);
+  await query.fill('');
   await button(page, 'Pitching & trình bày').click();
   await page.waitForURL('**/study?topic=pitch#study-catalog');
   assert.ok((await catalog.boundingBox()).y < 180);
-  const query = page.getByRole('searchbox', { name: 'Tìm khóa học' });
   await query.fill('3');
   await page.waitForURL('**/study?topic=pitch&q=3#study-catalog');
   assert.equal(await catalog.getByRole('article').count(), 1);
