@@ -40,8 +40,8 @@ export default function About() {
       color: 'text-sky-300',
       title: vi ? 'Ai có thể tham gia?' : 'Who can enter?',
       body: vi
-        ? 'Thử tìm “khởi nghiệp” để xem cuộc thi nào dành cho học sinh THPT và còn nhận đăng ký. Mở liên kết nguồn để kiểm tra thể lệ.'
-        : 'Search for “startup” to check which competitions accept high school students and whether registration is open. Use the source links to check the rules.',
+        ? 'Tìm “khởi nghiệp”, rồi chọn hai bộ lọc “Đang mở” và “Học sinh THPT”. Kiểm tra thể lệ và hạn đăng ký tại nguồn.'
+        : 'Search for “startup”, then select the “Open” and “High School Student” filters. Check the rules and registration deadline at the linked source.',
       to: vi ? '/?q=khởi+nghiệp' : '/?q=startup',
       action: vi ? 'Thử tìm cuộc thi khởi nghiệp' : 'Find startup competitions',
     },
@@ -50,8 +50,8 @@ export default function About() {
       color: 'text-amber-300',
       title: vi ? 'Mùa thi được đánh giá ra sao?' : 'How is each season rated?',
       body: vi
-        ? 'Đối chiếu phân hạng O-Rank với điểm chuyên gia và đánh giá của người tham gia trên cùng một bảng theo mùa thi.'
-        : 'The leaderboard puts O-Rank, expert scores and participant reviews side by side so you can compare seasons.',
+        ? 'So sánh hạng O-Rank và điểm chuyên gia theo mùa thi. Cột “Người tham gia” hiển thị điểm trung bình của các đánh giá mẫu đã duyệt.'
+        : 'Compare O-Rank tiers and expert scores by season. The “Participants” column shows the average of approved sample ratings.',
       to: '/leaderboard/contests?by=o-rank',
       action: vi ? 'So sánh các mùa thi' : 'Compare seasons',
     },
@@ -60,8 +60,8 @@ export default function About() {
       color: 'text-violet-300',
       title: vi ? 'Thi xong, lưu kết quả ở đâu?' : 'Where do my results go?',
       body: vi
-        ? 'Thêm thành tích vào hồ sơ, thử duyệt minh chứng và xem kết quả đó đóng góp bao nhiêu điểm O-Rank.'
-        : 'Add a result to your profile, simulate evidence approval and see how many O-Rank points it contributes.',
+        ? 'Lưu thành tích vào hồ sơ, chọn tệp minh chứng mẫu rồi bấm “Duyệt thử” để xem điểm O-Rank được tính.'
+        : 'Save a result to your profile, select a sample evidence file, then choose “Simulate approval” to see your O-Rank points.',
       to: '/me?tab=achievements',
       action: vi ? 'Mở mục Thành tích' : 'Open achievements',
     },

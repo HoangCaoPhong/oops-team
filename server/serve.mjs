@@ -4,8 +4,14 @@ import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { serveExpertRequests } from './expert-requests.mjs';
 import { serveOverview } from './overview.mjs';
+import { servePromotions } from './promotions.mjs';
 import { serveRoadmap } from './roadmap.mjs';
+import { serveTalentSearch } from './talent.mjs';
+import { serveRecruitment } from './recruitment.mjs';
+import { serveOrgVerification } from './org-verification.mjs';
+import { serveSponsorship } from './sponsorship.mjs';
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -24,14 +30,19 @@ const types = {
   '.webp': 'image/webp',
 };
 
-export const server = http.createServer((req, res) => {
-  // any failure (client abort mid-body, read error, bug) answers 500 instead of crashing the process
-  handle(req, res).catch(() => {
-    console.error('request failed');
-    if (!res.headersSent) res.writeHead(500).end('Server error');
-    else res.end();
+/** @param {import('./expert-requests.mjs').ExpertOptions} [experts] */
+export function createServer(experts) {
+  return http.createServer((req, res) => {
+    // any failure (client abort mid-body, read error, bug) answers 500 instead of crashing the process
+    handle(req, res, experts).catch(() => {
+      console.error('request failed');
+      if (!res.headersSent) res.writeHead(500).end('Server error');
+      else res.end();
+    });
   });
-});
+}
+
+export const server = createServer();
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 8080;
@@ -41,10 +52,21 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   );
 }
 
-async function handle(req, res) {
+async function handle(req, res, experts) {
   const url = new URL(req.url || '/', 'http://x');
+  if (url.pathname === '/api/expert-requests')
+    return serveExpertRequests(req, res, experts);
   if (url.pathname === '/api/ai-overview') return serveOverview(req, res);
+  if (url.pathname === '/api/contest-promotions')
+    return servePromotions(req, res);
   if (url.pathname === '/api/personal-roadmap') return serveRoadmap(req, res);
+  if (url.pathname === '/api/talent-search') return serveTalentSearch(req, res);
+  if (url.pathname === '/api/recruitment-invitations')
+    return serveRecruitment(req, res);
+  if (url.pathname === '/api/organization-verification')
+    return serveOrgVerification(req, res);
+  if (url.pathname === '/api/sponsorship-requests')
+    return serveSponsorship(req, res);
   if (url.pathname.startsWith('/api/')) {
     res.writeHead(404).end('Not found');
     return;
