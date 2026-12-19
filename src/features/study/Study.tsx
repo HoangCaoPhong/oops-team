@@ -245,12 +245,21 @@ export default function Study() {
                     />
                   </div>
                   {(done > 0 || quizDone) && (
-                    <p className="study-card-progress">
-                      {done}/{total}{' '}
-                      {vi ? 'bài đã hoàn thành' : 'lessons complete'}
-                      {quizDone &&
-                        (vi ? ' · Đã nộp test' : ' · Quiz submitted')}
-                    </p>
+                    <>
+                      <span className="study-card-meter" aria-hidden="true">
+                        <span
+                          style={{
+                            width: `${(100 * (done + Number(quizDone))) / (total + 1)}%`,
+                          }}
+                        />
+                      </span>
+                      <p className="study-card-progress">
+                        {done}/{total}{' '}
+                        {vi ? 'bài đã hoàn thành' : 'lessons complete'}
+                        {quizDone &&
+                          (vi ? ' · Đã nộp test' : ' · Quiz submitted')}
+                      </p>
+                    </>
                   )}
                 </article>
               );
