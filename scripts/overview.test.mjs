@@ -13,10 +13,19 @@ const ids = [
 ];
 const request = (query, extra = {}) => ({ query, lang: 'vi', ids, ...extra });
 const reply = (plan) =>
-  Response.json({ done: true, message: { content: JSON.stringify(plan) } });
+  Response.json({
+    candidates: [
+      {
+        finishReason: 'STOP',
+        content: { parts: [{ text: JSON.stringify(plan) }] },
+      },
+    ],
+  });
 beforeEach((t) => {
   delete process.env.ANTHROPIC_API_KEY;
-  process.env.AI_PROVIDER = 'ollama';
+  process.env.AI_PROVIDER = 'gemini';
+  process.env.GEMINI_API_KEY = 'test-gemini-key';
+  delete process.env.GEMINI_MODEL;
   t.mock.method(Date, 'now', () => Date.parse('2026-12-17T09:00:00Z'));
   t.mock.method(globalThis, 'fetch', async () => {
     throw Error('Unexpected provider request');
@@ -24,7 +33,8 @@ beforeEach((t) => {
 });
 
 test('no opt-in or missing server key uses explicit rules and makes no provider request', async () => {
-  for (const mode of ['', 'anthropic', 'rules', 'unrecognised']) {
+  delete process.env.GEMINI_API_KEY;
+  for (const mode of ['', 'gemini', 'anthropic', 'rules', 'unrecognised']) {
     process.env.AI_PROVIDER = mode;
     const { json } = await generateOverview(request('default'));
     assert.equal(json.source, 'mock');
@@ -51,14 +61,18 @@ test('model can only select records, with one call for concurrent identical sear
   assert.deepEqual(await run(), a);
   assert.equal(fetch.mock.callCount(), 1);
   const [url, options] = fetch.mock.calls[0].arguments;
-  assert.equal(url, 'http://127.0.0.1:11434/api/chat');
+  assert.equal(
+    url,
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
+  );
+  assert.equal(options.headers['x-goog-api-key'], 'test-gemini-key');
   assert.equal(options.redirect, 'error');
   const sent = JSON.parse(options.body);
-  assert.equal(sent.model, 'qwen2.5:7b');
-  assert.equal(JSON.parse(sent.messages[1].content).choices.length, 2);
+  assert.equal(sent.generationConfig.responseMimeType, 'application/json');
+  assert.equal(JSON.parse(sent.contents[0].parts[0].text).choices.length, 2);
   assert.doesNotMatch(options.body, /private|test\.pdf|HACK@HUSTLY/);
   assert.equal(a.json.source, 'ai');
-  assert.equal(a.json.provider, 'ollama');
+  assert.equal(a.json.provider, 'gemini');
   assert.deepEqual(
     a.json.picks.map((p) => p.id),
     [ids[1], ids[0]],
@@ -77,8 +91,8 @@ test('invalid or unavailable responses fall back to the current results and can 
     () => reply({ axis: 'topic', order: [2] }),
     () => reply({ axis: 'invented', order: [1] }),
     () => reply({ axis: 'team', order: [] }),
-    () => Response.json({ done: false }),
-    () => Response.json({}, { status: 500 }),
+    () => Response.json({ candidates: [{ finishReason: 'SAFETY' }] }),
+    () => Response.json({}, { status: 429 }),
     () => new Response('bad data'),
     () => {
       throw new Error('private provider error');

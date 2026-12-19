@@ -39,6 +39,6 @@ export interface AiOverview {
   picks: { id: string; reason: string }[];
   tips: string[];
   source: 'ai' | 'mock';
-  provider?: 'ollama' | 'anthropic';
+  provider?: 'gemini' | 'anthropic';
   note?: string;
 }

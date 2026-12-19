@@ -2,23 +2,30 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-// Serves POST /api/ai-overview during `npm run dev`, using the same code as production.
-function aiOverviewDevApi(): Plugin {
+// Use the production API handlers in Vite dev and preview.
+function localApi(): Plugin {
   return {
-    name: 'ai-overview-dev-api',
-    configureServer: installOverview,
-    configurePreviewServer: installOverview,
+    name: 'local-api',
+    configureServer: installApi,
+    configurePreviewServer: installApi,
   };
 }
 
-function installOverview(
+function installApi(
   server: import('vite').ViteDevServer | import('vite').PreviewServer,
 ) {
   server.middlewares.use(async (req, res, next) => {
-    if (req.url?.split('?')[0] !== '/api/ai-overview') return next();
+    const path = req.url?.split('?')[0];
+    if (path !== '/api/ai-overview' && path !== '/api/personal-roadmap')
+      return next();
     try {
-      const { serveOverview } = await import('./server/overview.mjs');
-      await serveOverview(req, res);
+      if (path === '/api/personal-roadmap') {
+        const { serveRoadmap } = await import('./server/roadmap.mjs');
+        await serveRoadmap(req, res);
+      } else {
+        const { serveOverview } = await import('./server/overview.mjs');
+        await serveOverview(req, res);
+      }
     } catch (err) {
       next(err);
     }
@@ -28,10 +35,16 @@ function installOverview(
 export default defineConfig(({ mode }) => {
   // make .env.local values (e.g. ANTHROPIC_API_KEY) visible to the dev API, never to the browser
   const env = loadEnv(mode, process.cwd(), '');
-  for (const k of ['AI_PROVIDER', 'ANTHROPIC_API_KEY', 'AI_MODEL'])
+  for (const k of [
+    'AI_PROVIDER',
+    'ANTHROPIC_API_KEY',
+    'AI_MODEL',
+    'GEMINI_API_KEY',
+    'GEMINI_MODEL',
+  ])
     if (env[k] && !process.env[k]) process.env[k] = env[k];
   return {
-    plugins: [react(), tailwindcss(), aiOverviewDevApi()],
+    plugins: [react(), tailwindcss(), localApi()],
     build: {
       assetsInlineLimit: env.VITE_ROUTER === 'memory' ? Infinity : undefined,
       rolldownOptions:

@@ -14,6 +14,7 @@ import Study from './features/study/Study';
 import NotFound from './pages/NotFound';
 
 const StudyCourse = lazy(() => import('./features/study/StudyCourse'));
+const Roadmap = lazy(() => import('./features/roadmap/Roadmap'));
 
 export default function App() {
   const { pathname, hash } = useLocation();
@@ -34,6 +35,20 @@ export default function App() {
           <Route path="c/:id" element={<CompetitionDetail />} />
         </Route>
         <Route path="projects" element={<Projects />} />
+        <Route
+          path="roadmap"
+          element={
+            <Suspense
+              fallback={
+                <p role="status" className="py-8">
+                  {lang === 'vi' ? 'Đang tải bài test…' : 'Loading assessment…'}
+                </p>
+              }
+            >
+              <Roadmap />
+            </Suspense>
+          }
+        />
         <Route path="leaderboard" element={<RankingPage />}>
           <Route index element={<Leaderboard />} />
           <Route path="contests" element={<ContestLeaderboard />} />

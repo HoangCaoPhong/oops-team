@@ -161,7 +161,7 @@ async function ideas(page) {
       await route.fulfill({
         json: {
           source: 'ai',
-          provider: 'ollama',
+          provider: 'gemini',
           summary: 'Gợi ý thử nghiệm',
           tips: [],
           picks: [{ id: 'earth-prize-2027', reason: 'Năng lượng tái tạo' }],
@@ -273,7 +273,7 @@ async function recovery(page) {
   const api = '**/api/ai-overview';
   const answer = {
     source: 'ai',
-    provider: 'ollama',
+    provider: 'gemini',
     summary: 'WRONG',
     picks: [{ id: 'hack-at-hustly', reason: 'wrong' }],
     tips: [],
