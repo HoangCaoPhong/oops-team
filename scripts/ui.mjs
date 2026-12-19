@@ -604,6 +604,7 @@ async function overviewHistory(page) {
 
   // Animayo expires at 06:59 VN. The device is two minutes fast.
   await open('Animayo', '2027-01-01T06:58:00', 180, 120000);
+  assert.match(await panel.innerText(), /giờ máy chủ.*giờ thiết bị/);
   await page.locator('footer a[href="/projects"]').click();
   await page.waitForURL('**/projects');
   await page.clock.fastForward(10000);
@@ -633,6 +634,32 @@ async function overviewHistory(page) {
   await panel.waitFor();
   assert.deepEqual(await router(), entry);
   assert.equal(posts, 1);
+  // An unchanged search should retry on page 2 with the same history entry.
+  await page.clock.fastForward(180_000);
+  await retry.waitFor();
+  await input.press('Enter');
+  await retry.waitFor({ state: 'hidden' });
+  await panel.waitFor();
+  assert.equal(posts, 2);
+  assert.equal(new URL(page.url()).searchParams.get('page'), '2');
+  assert.deepEqual(await router(), entry);
+
+  // A network failure after a real cooldown cannot erase the server clock.
+  await open('Animayo', '2027-01-01T06:58:00', 30, 120000);
+  await page.clock.fastForward(30_000);
+  await retry.waitFor();
+  await page.route(api, (route) => route.abort('failed'), { times: 1 });
+  await retry.click();
+  await panel.getByText(/AI tạm thời không khả dụng/).waitFor();
+  assert.match(await panel.innerText(), /giờ máy chủ.*giờ thiết bị/);
+  assert.doesNotMatch(await panel.innerText(), /Đã đóng dự thi/);
+  await page.clock.fastForward(30_000);
+  await panel
+    .getByText(/Đã đóng dự thi/)
+    .first()
+    .waitFor();
+  assert.equal(await retry.count(), 0);
+  assert.doesNotMatch(await panel.innerText(), /giờ máy chủ.*giờ thiết bị/);
 
   await open('đang mở', '2026-12-30T23:59:50', 0);
   assert.match(await panel.innerText(), /Trong 5 kết quả có nguồn, có 5/);

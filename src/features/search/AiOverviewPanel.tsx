@@ -54,6 +54,19 @@ function hasCandidate(input: SearchInput, serverOrigin?: number) {
   });
 }
 
+function deadlinesDiffer(ids: string[], origin?: number) {
+  if (origin === undefined) return false;
+  const now = origin + performance.now();
+  const day = today(now);
+  return ids.some((id) => {
+    const c = byId.get(id)!;
+    return (
+      registrationState(c, day, now) !== registrationState(c) ||
+      isActiveCandidate(c, day, now) !== isActiveCandidate(c)
+    );
+  });
+}
+
 // A fast device can cross a timed deadline first. Let the server check it
 // on submission, but never send an explicitly closed listing like HIR alone.
 function canCheck(input: SearchInput) {
@@ -95,7 +108,11 @@ export default function AiOverviewPanel({
   retryRef?: React.Ref<() => void>;
 }) {
   const { lang } = useT();
-  const [attempt, retry] = useState(0);
+  const [attempt, retry] = useState<{
+    id: number;
+    version?: number;
+    origin?: number;
+  }>({ id: 0 });
   const [failures] = useState(() => new Map<string, Failure>());
   const request = useMemo(
     () => ({
@@ -118,14 +135,15 @@ export default function AiOverviewPanel({
     setPrevious({ route, payload, version });
   return (
     <Overview
-      key={version + ':' + attempt}
+      key={version + ':' + attempt.id}
+      retryOrigin={attempt.version === version ? attempt.origin : undefined}
       input={request}
       resultCount={results.length}
       retryRef={retryRef ?? null}
       failures={failures}
-      onRetry={() => {
+      onRetry={(origin) => {
         failures.delete(payload);
-        retry((x) => x + 1);
+        retry({ id: attempt.id + 1, version, origin });
       }}
     />
   );
@@ -136,13 +154,15 @@ function Overview({
   resultCount,
   retryRef,
   failures,
+  retryOrigin,
   onRetry,
 }: {
   input: SearchInput;
   resultCount: number;
   retryRef: React.Ref<() => void>;
   failures: Map<string, Failure>;
-  onRetry: () => void;
+  retryOrigin?: number;
+  onRetry: (origin?: number) => void;
 }) {
   const { t, lang } = useT();
   const { search, key } = useLocation();
@@ -154,7 +174,11 @@ function Overview({
       ? (failures.get(JSON.stringify(input)) ?? historyFailure())
       : undefined,
   );
-  const [serverOrigin, setServerOrigin] = useState(previous?.serverOrigin);
+  // A manual retry remounts this view. Keep the validated clock for this
+  // search until a new server response supplies its replacement.
+  const [serverOrigin, setServerOrigin] = useState(
+    previous?.serverOrigin ?? retryOrigin,
+  );
   const [answer, setData] = useState<AiOverview | null>(() =>
     import.meta.env.VITE_ROUTER === 'memory'
       ? localSummary(input, 'rules')
@@ -170,7 +194,7 @@ function Overview({
   const retry = useCallback(() => {
     if (retried.current || !hasCandidate(latest, serverOrigin)) return;
     retried.current = true;
-    onRetry();
+    onRetry(serverOrigin);
   }, [latest, onRetry, serverOrigin]);
 
   // A page change can keep this panel mounted but create a new history
@@ -210,7 +234,7 @@ function Overview({
     const payload = JSON.stringify(input);
     let delay: number | undefined;
     let retryAt: number | undefined;
-    function remember(note: string, serverOrigin?: number) {
+    function remember(note: string, serverOrigin = retryOrigin) {
       let ms = delay ?? (note === 'rate-limited' ? 60_000 : undefined);
       if (retryAt !== undefined)
         ms = Math.max(0, Math.ceil(retryAt - performance.now()));
@@ -239,7 +263,7 @@ function Overview({
         else setRetryState('ready');
       }, step);
     }
-    function local(note: string, origin?: number) {
+    function local(note: string, origin = retryOrigin) {
       recheck.current = watchLocalSummary(
         input,
         note,
@@ -345,7 +369,7 @@ function Overview({
       clearTimeout(cooldown);
       controller.abort();
     };
-  }, [failures, input, previous]);
+  }, [failures, input, previous, retryOrigin]);
 
   const { related } = latest;
   const changed = !input.ids.length || input.related !== related;
@@ -535,6 +559,13 @@ function Overview({
                         ? 'Bản tóm tắt này được tạo theo quy tắc.'
                         : 'This summary was generated using rules.'}
                 </p>
+                {deadlinesDiffer(input.ids, serverOrigin) && (
+                  <p>
+                    {vi
+                      ? 'Trạng thái có thể khác nhau vì tóm tắt dùng giờ máy chủ, còn danh sách dùng giờ thiết bị.'
+                      : 'Status may differ because the summary uses server time and the list uses device time.'}
+                  </p>
+                )}
                 <p>
                   {vi ? 'Dữ liệu ngày ' : 'Data as of '}
                   {SNAPSHOT_DATE.split('-').reverse().join('/')}.

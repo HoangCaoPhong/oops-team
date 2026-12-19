@@ -982,3 +982,57 @@ for (const single of [true, false]) {
     },
   );
 }
+
+for (const failure of ['network', '503', 'timeout', 'invalid']) {
+  test(`manual retry with ${failure} keeps the last server clock until the real cutoff`, async (t) => {
+    const ui = retryPanel(t);
+    const start = Date.parse('2027-01-01T06:58:00+07:00');
+    let elapsed = 0;
+    Date.now.mock.mockImplementation(() => start + elapsed + 120_000);
+    t.mock.method(performance, 'now', () => elapsed);
+    const results = [byId.get('animayo-2027-poster')];
+    const render = () => ui.render('Animayo', '', undefined, false, results);
+    const advance = (ms) => {
+      elapsed += ms;
+      t.mock.timers.tick(ms);
+      return render();
+    };
+    const fetch = t.mock.method(globalThis, 'fetch', () => {
+      if (failure === '503') return new Response(null, { status: 503 });
+      if (failure === 'timeout') return new Promise(() => {});
+      if (failure === 'invalid')
+        return Response.json({ serverStartedAt: start + 500_000 });
+      throw Error('offline');
+    });
+    fetch.mock.mockImplementationOnce(() =>
+      Response.json(
+        {
+          source: 'mock',
+          note: 'rate-limited',
+          serverStartedAt: start,
+          picks: [{ id: results[0].id }],
+        },
+        { headers: { 'retry-after': '30' } },
+      ),
+    );
+    render();
+    await flush();
+    assert.doesNotMatch(render(), /Đã đóng dự thi/);
+    advance(30_000);
+    if (failure === 'network') ui.retry()();
+    else ui.submit();
+    render();
+    await flush();
+    if (failure === 'timeout') advance(18_000);
+    assert.equal(fetch.mock.callCount(), 2);
+    assert.doesNotMatch(render(), /Đã đóng dự thi/);
+    assert.equal(typeof ui.retry(), 'function');
+    assert.doesNotMatch(advance(59_999 - elapsed), /Đã đóng dự thi/);
+    assert.match(advance(1), /Đã đóng dự thi/);
+    assert.equal(ui.retry(), undefined);
+    ui.submit();
+    render();
+    await flush();
+    assert.equal(fetch.mock.callCount(), 2);
+  });
+}

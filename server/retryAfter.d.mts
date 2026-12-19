@@ -1,1 +1,4 @@
-export function retryDelayMs(headers?: Headers): number | undefined;
+export function retryDelayMs(
+  headers?: Headers,
+  now?: number,
+): number | undefined;

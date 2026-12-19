@@ -451,6 +451,8 @@ function mockDeadlines(t) {
 for (const [elapsed, remaining] of [
   [1_000, '2'],
   [4_000, '0'],
+  [15_100, '0'],
+  [16_900, '0'],
 ]) {
   test(`a delayed refusal ACK reports the remaining cooldown after ${elapsed}ms`, async (t) => {
     const advance = mockDeadlines(t);
@@ -1382,5 +1384,87 @@ test('after a transport abort with unknown outcome there is no refund or instant
   assert.equal(store.state.pending, false);
   assert.equal(store.state.cooldownUntil, 60000);
   assert.equal((await post(idea)).headers.get('retry-after'), '60');
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+for (const jump of [30_000, -30_000]) {
+  test(`429 without Date keeps its absolute deadline across a ${jump}ms Node clock jump while reading the body`, async (t) => {
+    now = Math.floor(now / 1000) * 1000;
+    const start = now;
+    t.mock.method(performance, 'now', () => store.now);
+    const release = Promise.withResolvers();
+    const pendingBody = new ReadableStream({
+      async start(controller) {
+        await release.promise;
+        controller.enqueue(new TextEncoder().encode('{}'));
+        controller.close();
+      },
+    });
+    fetch.mock.mockImplementationOnce(
+      () =>
+        new Response(pendingBody, {
+          status: 429,
+          headers: { 'retry-after': new Date(start + 180_000).toUTCString() },
+        }),
+    );
+    fetch.mock.mockImplementation(() => reply({ index: 1 }));
+    const pending = post(idea);
+    await flush();
+    now += jump + 1000;
+    store.now = 1000;
+    release.resolve();
+    const result = await pending;
+    const until = store.state.cooldownUntil;
+    const peer = instance(store, { openai: fakeOpenAI() });
+    store.now = 150_000;
+    const blocked = await peer.post(idea, 'bob');
+    assert.deepEqual(
+      {
+        until,
+        first: result.headers.get('retry-after'),
+        at150: blocked.headers.get('retry-after'),
+        calls: fetch.mock.callCount(),
+      },
+      { until: 180_000, first: '179', at150: '30', calls: 1 },
+    );
+    store.now = 179_999;
+    assert.equal(
+      (await peer.post(idea, 'bob')).headers.get('retry-after'),
+      '1',
+    );
+    assert.equal(fetch.mock.callCount(), 1);
+    store.now++;
+    assert.equal((await (await peer.post(idea, 'bob')).json()).source, 'ai');
+    assert.equal(fetch.mock.callCount(), 2);
+  });
+}
+
+test('refusal readback can cross the provider deadline without a new admission', async (t) => {
+  const advance = mockDeadlines(t);
+  fetch.mock.mockImplementationOnce(
+    () => new Response(null, { status: 429, headers: { 'retry-after': '20' } }),
+  );
+  await post(idea);
+  const refusal = Promise.withResolvers();
+  const read = Promise.withResolvers();
+  const atomic = store.atomic.bind(store);
+  let calls = 0;
+  t.mock.method(store, 'atomic', async (update) => {
+    const gate = ++calls === 1 ? refusal : read;
+    const value = await atomic(update);
+    await gate.promise;
+    return value;
+  });
+  const pending = app.post(idea, 'bob');
+  await flush();
+  advance(14_900);
+  refusal.resolve();
+  await flush();
+  advance(150);
+  read.resolve();
+  const response = await pending;
+  assert.equal(response.headers.get('retry-after'), '6');
+  assert.equal(calls, 2);
+  assert.equal(store.state.sequence, 1);
   assert.equal(fetch.mock.callCount(), 1);
 });

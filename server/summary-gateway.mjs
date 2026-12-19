@@ -31,7 +31,7 @@ function failure(error, interrupted) {
     return { note: 'fallback' };
   }
   // Match the client's HTTP-date parser, including RFC 850 and asctime.
-  const delay = retryDelayMs(error.headers);
+  const delay = retryDelayMs(error.headers, error.retryReference);
   // A numeric delay that cannot be represented must not silently become 60s.
   if (
     delay === undefined &&
@@ -70,10 +70,14 @@ async function dispatch(store, subject, eligible, flight, invoke) {
     return deadline.aborted ? timeout : busy;
   }
   if (typeof ticket === 'object') {
-    if (!ticket.cooldownMs || signal.aborted) return ticket;
-    // Even an admission refusal can arrive late. Refresh once per flight,
-    // retaining the confirmed denial if the read fails or stalls.
-    const check = AbortSignal.any([signal, AbortSignal.timeout(250)]);
+    if (!ticket.cooldownMs || flight.controller.signal.aborted) return ticket;
+    // The model's deadline only gates dispatch. While a waiter remains,
+    // refresh a confirmed refusal once, never reserving a second slot.
+    flight.confirmedFallback = ticket;
+    const check = AbortSignal.any([
+      flight.controller.signal,
+      AbortSignal.timeout(250),
+    ]);
     const status = await untilAbort(refusalStatus(store, subject), check).catch(
       () => null,
     );

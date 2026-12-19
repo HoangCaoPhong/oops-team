@@ -33,7 +33,7 @@ function httpDate(value, reference) {
     return parsed.getTime();
 }
 
-export function retryDelayMs(headers) {
+export function retryDelayMs(headers, now = Date.now()) {
   const hint = headers?.get?.('retry-after')?.trim();
   if (!hint) return;
   if (/^\d+$/.test(hint)) {
@@ -41,7 +41,6 @@ export function retryDelayMs(headers) {
     if (Number.isSafeInteger(delay)) return delay;
     return;
   }
-  const now = Date.now();
   const sent = httpDate(headers.get('date'), now) ?? now;
   const until = httpDate(hint, sent);
   if (until !== undefined) return Math.max(0, until - sent);

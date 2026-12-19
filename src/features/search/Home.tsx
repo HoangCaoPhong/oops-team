@@ -129,7 +129,9 @@ export default function Home() {
 
   function runSearch(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!applySearch(filters)) retryOverview.current?.();
+    // Retry the same submission without resetting pagination.
+    if (preview === q && retryOverview.current) retryOverview.current();
+    else applySearch(filters);
   }
 
   return (

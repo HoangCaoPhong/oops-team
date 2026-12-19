@@ -60,12 +60,19 @@ export async function openAIPlan(
       },
     }),
   });
-  if (!response.ok)
+  if (!response.ok) {
+    // Without a valid Date header, anchor the wall clock before reading the
+    // error stream. Only monotonic time should elapse while classifying it.
+    const received = Date.now();
+    const tick = performance.now();
+    const exhausted = await quotaExhausted(response);
     throw Object.assign(new Error('OpenAI unavailable'), {
       status: response.status,
       headers: response.headers,
-      quotaExhausted: await quotaExhausted(response),
+      quotaExhausted: exhausted,
+      retryReference: received + Math.floor(performance.now() - tick),
     });
+  }
 
   const result = await response.json();
   // Reasoning can precede the message. A refusal or truncated plan is never a valid miss.
