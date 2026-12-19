@@ -6,7 +6,7 @@ export default function Logo() {
   return (
     <Link
       to="/"
-      className="flex h-12 -translate-y-[3px] w-[113px] items-center"
+      className="flex h-12 -translate-y-[3px] w-[72px] items-center min-[420px]:w-[113px]"
       aria-label="hustly.space"
     >
       {failed || import.meta.env.VITE_ROUTER === 'memory' ? (
@@ -18,7 +18,7 @@ export default function Logo() {
       ) : (
         <img
           src="https://www.hustlyspace.com/_next/static/media/logo.19e74d23.svg"
-          className="w-[113px]"
+          className="hustly-logo w-full"
           referrerPolicy="no-referrer"
           alt="hustly space"
           onError={() => setFailed(true)}

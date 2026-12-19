@@ -65,7 +65,7 @@ export default function Profile() {
     {
       label: vi ? 'Hạng chung' : 'Overall rank',
       value: '#' + rank + ' / ' + rows.length,
-      href: '/leaderboard',
+      href: '/leaderboard/people',
     },
     person
       ? {
@@ -291,7 +291,7 @@ export default function Profile() {
             <p className="text-sm text-white/75">{view.lookingFor || '—'}</p>
           </div>
           <Link
-            to="/leaderboard"
+            to="/leaderboard/people"
             className="card flex items-center gap-3 p-4 text-sm hover:border-white/25"
           >
             <Trophy size={18} className="shrink-0 text-amber-300" />

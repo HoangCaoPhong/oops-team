@@ -3,6 +3,67 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 
+async function checkDeadlines(page, lang) {
+  const vi = lang === 'vi';
+  for (const [id, expected, forbidden] of [
+    [
+      'hack-at-hustly',
+      vi
+        ? /Hạn đăng ký.*13\/12\/2026.*Hạn nộp bài.*trước 21:00/
+        : /Registration deadline.*13\/12\/2026.*Submission deadline.*before 21:00/,
+      /23:59/,
+    ],
+    [
+      'hir-writing-2026',
+      vi
+        ? /Đã đóng đăng ký.*Hạn nộp bài.*02\/01\/2027/
+        : /Registration closed.*Submission deadline.*02\/01\/2027/,
+      /Hạn đăng ký|Registration deadline/,
+    ],
+    [
+      'animayo-2027-poster',
+      vi
+        ? /Hạn dự thi.*23:59.*01\/01\/2027/
+        : /Entry deadline.*23:59.*01\/01\/2027/,
+      /Hạn đăng ký|Registration deadline/,
+    ],
+    [
+      'if-design-student-award-2027',
+      /03\/02\/2027.*23:59 UTC\+01:00.*04\/02\/2027/,
+      /01\/02\/2027/,
+    ],
+    [
+      'blue-ocean-2027',
+      vi
+        ? /Trước hạn nộp bài.*21\/02\/2027.*23:59 giờ địa phương/
+        : /Before the submission deadline.*21\/02\/2027.*23:59 participant’s local time/,
+      /Hạn đăng ký|Registration deadline|20\/02\/2027|UTC/,
+    ],
+    [
+      'acsl-2026-2027',
+      vi
+        ? /31\/12\/2026.*Cố vấn đăng ký đội/
+        : /31\/12\/2026.*Team advisors register teams/,
+      /23:59|UTC/,
+    ],
+    [
+      'factorz-tai-xinh-bo-mach',
+      vi ? /Chưa xác minh/ : /Unverified/,
+      /Hạn đăng ký|Registration deadline|08\/11\/2026/,
+    ],
+  ]) {
+    await page.goto('/c/' + id);
+    const dialog = page.getByRole('dialog');
+    const hero = dialog.locator('.cd-hero');
+    await hero.waitFor();
+    const visible = (await hero.innerText()).replace(/\s+/g, ' ');
+    assert.match(visible, expected, id);
+    assert.doesNotMatch(visible, forbidden, id);
+    assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth), id);
+  }
+  await page.goto('/');
+}
+
 process.env.AI_PROVIDER = 'rules';
 const browser = await chromium.launch();
 let web;
@@ -57,19 +118,36 @@ try {
     await page.locator('#comp-ht-test-1').waitFor();
     assert.equal(await cards.count(), 10);
     await fit('Home');
+    const roadmap = page.getByRole('link', {
+      name: /Bài test lộ trình cá nhân/,
+    });
+    await roadmap.waitFor();
     if (width >= 1024) {
-      const [search, filters, results, sidebar] = await Promise.all([
+      const about = await page
+        .locator('#site-nav a[href="/about"]')
+        .boundingBox();
+      const create = await page
+        .locator('header a.btn-white:visible')
+        .boundingBox();
+      assert(
+        about && create && about.x + about.width <= create.x,
+        'About overlaps Create Project at ' + width,
+      );
+      const [search, notice, filters, results, sidebar] = await Promise.all([
         page.getByRole('search').first().boundingBox(),
+        roadmap.boundingBox(),
         page.getByRole('complementary', { name: 'Bộ lọc' }).boundingBox(),
         page.getByRole('region', { name: 'Kết quả tìm kiếm' }).boundingBox(),
         page
           .getByRole('complementary', { name: 'Khám phá cuộc thi' })
           .boundingBox(),
       ]);
-      assert(search && filters && results && sidebar);
+      assert(search && notice && filters && results && sidebar);
       assert(filters.x + filters.width <= results.x);
       assert(results.x + results.width <= sidebar.x);
-      assert(Math.abs(filters.y - results.y) <= 1);
+      assert(Math.abs(notice.y - results.y) <= 1);
+      assert(Math.abs(notice.x - filters.x) <= 1);
+      assert(notice.y + notice.height <= filters.y);
       assert(Math.abs(results.y - sidebar.y) <= 1);
       assert(search.y + search.height <= sidebar.y);
     }
@@ -157,15 +235,16 @@ try {
           .locator('#overview-body a[href^="/c/hir-writing-2026?"]')
           .waitFor();
       } finally {
-        page.off('request', recordQuery);
         release();
       }
-      assert.deepEqual(queries, ['American Computer', 'HIR Acad']);
       await page.waitForLoadState('networkidle');
-      assert.doesNotMatch(
-        await page.locator('#overview-body').innerText(),
-        /STALE ACSL/,
-      );
+      page.off('request', recordQuery);
+      // HIR is explicitly closed. Its local summary must survive the stale ACSL reply.
+      assert.deepEqual(queries, ['American Computer']);
+      const summary = await page.locator('#overview-body').innerText();
+      assert.match(summary, /Đã đóng đăng ký/);
+      assert.match(summary, /Bản tóm tắt này được tạo theo quy tắc/);
+      assert.doesNotMatch(summary, /STALE ACSL|American Computer/);
       assert.equal(new URL(page.url()).searchParams.get('q'), 'HIR Acad');
       await page.goBack();
       await page.waitForURL(filtered);
@@ -392,12 +471,14 @@ try {
       .getByText('Không tìm thấy địa điểm phù hợp.')
       .waitFor();
     await fit('Map');
+    if (width === 320 || width === 1216) await checkDeadlines(page, 'vi');
     await page.goto('/');
     await menu();
     await button('Switch to English').click();
     await page
       .getByPlaceholder('Search by competition, topic or eligibility')
       .waitFor();
+    if (width === 320 || width === 1216) await checkDeadlines(page, 'en');
     await menu();
     await page.locator('header a[href="/projects"]').click();
     const projects = page.locator('main article');

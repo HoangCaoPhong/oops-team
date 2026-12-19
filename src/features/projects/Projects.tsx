@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { ArrowRight, Image, Lightbulb, Search } from 'lucide-react';
 import { fold } from '../../lib/format';
 import { useT } from '../../lib/i18n';
+import { HUSTLY_LOGIN_URL } from '../../lib/hustly';
 
-const LOGIN = 'https://www.hustlyspace.com/auth/login';
 const panel = 'rounded-[14px] border border-white/10 bg-[#1b1e24]';
 const control =
   'rounded-full border border-white/15 bg-transparent px-3 py-1.5 text-xs font-medium hover:border-white/40';
@@ -229,7 +229,7 @@ export default function Projects() {
             </p>
           </div>
           <a
-            href={LOGIN}
+            href={HUSTLY_LOGIN_URL}
             rel="noreferrer"
             className="inline-flex items-center gap-1 rounded-full border border-white/20 px-5 py-2.5 text-[13px] font-semibold hover:bg-white/10"
           >
@@ -361,7 +361,7 @@ export default function Projects() {
               <div className="flex gap-2 sm:shrink-0 md:w-[132px] md:flex-col">
                 {p.recruiting && (
                   <a
-                    href={LOGIN}
+                    href={HUSTLY_LOGIN_URL}
                     rel="noreferrer"
                     className={
                       action +
@@ -373,7 +373,7 @@ export default function Projects() {
                 )}
                 <a
                   className={action + ' font-medium hover:bg-white/10'}
-                  href={LOGIN}
+                  href={HUSTLY_LOGIN_URL}
                   rel="noreferrer"
                 >
                   {vi ? 'Theo dõi' : 'Follow'}

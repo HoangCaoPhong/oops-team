@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Bell, Mail, Search } from 'lucide-react';
 import { useT } from '../../lib/i18n';
+import { HUSTLY_LOGIN_URL } from '../../lib/hustly';
 
 export default function Suggestion() {
   const { lang, t } = useT();
@@ -59,7 +60,7 @@ export default function Suggestion() {
         </p>
         <a
           className="btn-white inline-flex h-8 shrink-0 items-center gap-2 px-3.5 !text-xs"
-          href="https://www.hustlyspace.com/auth/login"
+          href={HUSTLY_LOGIN_URL}
           rel="noreferrer"
         >
           <Mail size={14} />
