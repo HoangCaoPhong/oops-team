@@ -1,49 +1,128 @@
 import { useState } from 'react';
-import { Building2, School, CalendarClock } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Building2, School, CalendarClock, Check } from 'lucide-react';
 import { useT } from '../../lib/i18n';
+import {
+  browserStorage,
+  chooseOrgPlan,
+  findPlan,
+  getOrgPlan,
+  plansFor,
+  type B2BPlan,
+} from '../b2b-plans/orgPlans';
 import Coordination from './Coordination';
+import { demoOrgIds, readDemoSession, writeDemoSession } from './demoSession';
+import {
+  billingLabel,
+  formatVnd,
+  planNames,
+  planOrg,
+} from './planPresentation';
+
+const orgKinds = ['business', 'organizer'] as const;
+const icons = { business: Building2, organizer: School };
+const benefits = {
+  business: {
+    vi: [
+      'Tích xanh cho doanh nghiệp đã xác thực',
+      'Tìm và lọc hồ sơ ứng viên đã đồng ý nhận liên hệ',
+      'Gửi lời mời tuyển dụng riêng và tài trợ cuộc thi',
+    ],
+    en: [
+      'Verification badge for verified companies',
+      'Search and filter candidates who opted in to contact',
+      'Send private recruiting invitations and sponsor competitions',
+    ],
+  },
+  organizer: {
+    vi: [
+      'Tích xanh cho ban tổ chức đã xác thực, gồm CLB, hội và trường học',
+      'Tăng hiển thị với thí sinh và doanh nghiệp tài trợ',
+      'Kết nối cố vấn, giám khảo và chuyên gia',
+    ],
+    en: [
+      'Verification badge for verified organizers, including clubs, associations and schools',
+      'Increase visibility with contestants and potential sponsors',
+      'Connect with mentors, judges and experts',
+    ],
+  },
+};
 
 export default function Business() {
-  const vi = useT().lang === 'vi';
+  const { lang } = useT();
+  const vi = lang === 'vi';
   const [period, setPeriod] = useState(12);
-  const plans = [
-    {
-      title: 'Enterprise',
-      icon: Building2,
-      monthly: 499000,
-      term: 4990000,
-      months: 12,
-      description: vi
-        ? 'Doanh nghiệp muốn tìm ứng viên đã đồng ý nhận liên hệ và tài trợ cuộc thi.'
-        : 'For companies looking to reach candidates who opted in and sponsor competitions.',
-    },
-    {
-      title: 'Professional Organizer',
-      icon: School,
-      monthly: 199000,
-      term: 499000,
-      months: 3,
-      description: vi
-        ? 'Ban tổ chức muốn quảng bá cuộc thi, tìm nhà tài trợ, cố vấn và giám khảo.'
-        : 'For organizers looking to promote competitions and find sponsors, mentors and judges.',
-    },
-  ];
-  const money = (amount: number) =>
-    amount.toLocaleString(vi ? 'vi-VN' : 'en-US') + ' ₫';
+  const [params, setParams] = useSearchParams();
+  const pending = findPlan(params.get('plan'));
+  const [account, setAccount] = useState(readDemoSession);
+  const [saved, setSaved] = useState(() =>
+    account
+      ? getOrgPlan(browserStorage(), account, demoOrgIds[account])?.plan.id
+      : undefined,
+  );
+  const [feedback, setFeedback] = useState<
+    'saved' | 'save-error' | 'logout-error'
+  >();
+  const money = (amount: number) => formatVnd(amount, vi);
+
+  function savePlan(plan: B2BPlan) {
+    if (!account || planOrg(plan) !== account) return;
+    const result = chooseOrgPlan(
+      browserStorage(),
+      account,
+      demoOrgIds[account],
+      plan.id,
+    );
+    setFeedback(result.ok ? 'saved' : 'save-error');
+    if (result.ok) {
+      setSaved(result.plan.id);
+      if (pending) setParams({}, { replace: true });
+    }
+  }
+
+  function signOut() {
+    if (!writeDemoSession(null)) {
+      setFeedback('logout-error');
+      return;
+    }
+    setAccount(null);
+    setSaved(undefined);
+    setFeedback(undefined);
+    if (pending) setParams({}, { replace: true });
+  }
+
   return (
     <div className="mx-auto max-w-5xl space-y-7 py-9 sm:py-14">
       <div>
-        <p className="mb-2 text-sm font-semibold text-brand">
-          {vi ? 'B2B · Giá dự kiến' : 'B2B · Proposed pricing'}
-        </p>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
           {vi ? 'Doanh nghiệp và ban tổ chức' : 'Companies and organizers'}
         </h1>
         <p className="mt-3 max-w-3xl text-white/75">
           {vi
-            ? 'Hai gói đang được đề xuất. Chưa mở đăng ký hay thu phí. Trả phí không thay đổi điểm O-Rank.'
-            : 'Both plans are proposals. Enrollment and billing are closed. Payment does not affect O-Rank.'}
+            ? 'Xem quyền lợi và giá dự kiến của các gói B2B. Bản demo cho phép lưu lựa chọn trên trình duyệt, chưa thu phí hoặc kích hoạt quyền lợi.'
+            : 'Explore proposed B2B benefits and pricing. The demo saves your choice in this browser without billing or activating benefits.'}
         </p>
+        <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+          {account ? (
+            <>
+              <span className="font-medium">Demo · {planNames[account]}</span>
+              <button
+                type="button"
+                className="min-h-10 px-2 text-brand hover:underline"
+                onClick={signOut}
+              >
+                {vi ? 'Đăng xuất demo' : 'Sign out of demo'}
+              </button>
+            </>
+          ) : (
+            <Link
+              to="/b2b/login"
+              className="btn-white inline-flex min-h-10 items-center px-4"
+            >
+              {vi ? 'Đăng nhập B2B' : 'B2B sign-in'}
+            </Link>
+          )}
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="mr-auto text-xl font-semibold" id="budget">
@@ -67,24 +146,118 @@ export default function Business() {
           ))}
         </div>
       </div>
+      {pending && pending.id !== saved && (
+        <p className="rounded-xl border border-line bg-panel p-3 text-sm">
+          {vi ? 'Gói đang xem' : 'Plan you are viewing'} ·{' '}
+          {planNames[planOrg(pending)]} · {money(pending.priceVnd)}/
+          {billingLabel(pending, vi)}
+        </p>
+      )}
+      {feedback && (
+        <p
+          role={feedback === 'saved' ? 'status' : 'alert'}
+          className="rounded-xl border border-line bg-panel p-3 text-sm"
+        >
+          {feedback === 'saved'
+            ? vi
+              ? 'Đã lưu lựa chọn demo trên trình duyệt này.'
+              : 'Demo choice saved in this browser.'
+            : feedback === 'save-error'
+              ? vi
+                ? 'Không lưu được gói demo. Vui lòng kiểm tra cài đặt lưu trữ của trình duyệt.'
+                : 'Could not save the demo plan. Check your browser storage settings.'
+              : vi
+                ? 'Không đăng xuất được phiên demo.'
+                : 'Could not sign out of the demo session.'}
+        </p>
+      )}
       <div className="grid gap-4 md:grid-cols-2">
-        {plans.map(
-          ({ icon: Icon, title, description, monthly, term, months }) => (
+        {orgKinds.map((kind) => {
+          const [monthly, prepaid] = plansFor(kind);
+          const title = planNames[kind];
+          const Icon = icons[kind];
+          const regular = monthly.priceVnd * period;
+          const term = prepaid.priceVnd * (period / prepaid.months);
+          return (
             <section
-              key={title}
+              key={kind}
+              aria-labelledby={kind + '-plan'}
               className="card flex flex-col gap-3 p-5 sm:p-7"
             >
               <Icon aria-hidden className="text-brand" />
-              <h3 className="text-xl font-semibold">{title}</h3>
-              <p className="mb-2 flex-1 text-white/75">{description}</p>
-              <div className="border-t border-line pt-4">
-                <strong className="text-2xl tabular-nums">
-                  {money(monthly)}
-                </strong>{' '}
-                / {vi ? 'tháng' : 'month'}
-                <p className="mt-2 font-medium">
-                  {money(term)} / {months} {vi ? 'tháng' : 'months'}
-                </p>
+              <h3 id={kind + '-plan'} className="text-xl font-semibold">
+                {title}
+              </h3>
+              <ul className="flex-1 space-y-2 pb-2 text-sm text-white/75">
+                {benefits[kind][lang].map((benefit) => (
+                  <li key={benefit} className="flex items-start gap-2">
+                    <Check
+                      size={16}
+                      aria-hidden
+                      className="mt-0.5 shrink-0 text-brand"
+                    />
+                    {benefit}
+                  </li>
+                ))}
+              </ul>
+              <div className="space-y-2 border-t border-line pt-4">
+                {[monthly, prepaid].map((plan) => {
+                  const price =
+                    money(plan.priceVnd) + ' / ' + billingLabel(plan, vi);
+                  const selected = saved === plan.id;
+                  const label =
+                    (selected
+                      ? vi
+                        ? 'Đã lưu'
+                        : 'Saved'
+                      : vi
+                        ? 'Chọn'
+                        : 'Choose') +
+                    ' ' +
+                    title +
+                    ' · ' +
+                    price;
+                  const actionStyle =
+                    'inline-flex min-h-10 items-center rounded-lg border border-line px-3 text-sm font-medium hover:bg-white/10';
+                  return (
+                    <div
+                      key={plan.id}
+                      className="flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <p className="font-semibold tabular-nums">{price}</p>
+                      {account === kind ? (
+                        <button
+                          type="button"
+                          className={
+                            selected
+                              ? 'inline-flex min-h-10 items-center gap-1.5 px-3 text-sm text-brand'
+                              : actionStyle
+                          }
+                          aria-label={label}
+                          disabled={selected}
+                          onClick={() => savePlan(plan)}
+                        >
+                          {selected && <Check size={16} aria-hidden />}
+                          {selected
+                            ? vi
+                              ? 'Đã lưu'
+                              : 'Saved'
+                            : vi
+                              ? 'Lưu gói demo'
+                              : 'Save demo plan'}
+                        </button>
+                      ) : (
+                        <Link
+                          to={'/b2b/login?plan=' + plan.id}
+                          className={actionStyle}
+                          aria-label={label}
+                        >
+                          {vi ? 'Chọn gói' : 'Choose plan'}
+                        </Link>
+                      )}
+                    </div>
+                  );
+                })}
                 <div
                   aria-live="polite"
                   aria-atomic="true"
@@ -95,22 +268,22 @@ export default function Business() {
                   </p>
                   <p>
                     {vi ? 'Trả từng tháng' : 'Monthly payments'} ·{' '}
-                    {money(monthly * period)}
+                    {money(regular)}
                   </p>
-                  {period % months === 0 ? (
+                  {period % prepaid.months === 0 ? (
                     <>
                       <p>
-                        {period / months}{' '}
+                        {period / prepaid.months}{' '}
                         {vi
                           ? 'kỳ trả trước'
-                          : period === months
+                          : period === prepaid.months
                             ? 'prepaid term'
                             : 'prepaid terms'}{' '}
-                        · {money((term * period) / months)}
+                        · {money(term)}
                       </p>
                       <p className="font-medium text-brand">
                         {vi ? 'Chênh lệch' : 'Difference'} ·{' '}
-                        {money(monthly * period - (term * period) / months)}
+                        {money(regular - term)}
                       </p>
                     </>
                   ) : (
@@ -123,8 +296,8 @@ export default function Business() {
                 </div>
               </div>
             </section>
-          ),
-        )}
+          );
+        })}
       </div>
       <section aria-labelledby="sessions" className="space-y-4">
         <h2

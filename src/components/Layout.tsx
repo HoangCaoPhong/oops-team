@@ -16,7 +16,7 @@ export default function Layout() {
   const memoryOnly = useMemoryOnly();
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
-  const business = !!useMatch('/b2b');
+  const business = !!useMatch('/b2b/*');
   const menu = useRef<HTMLButtonElement>(null);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {

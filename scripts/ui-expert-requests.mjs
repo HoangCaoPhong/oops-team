@@ -156,6 +156,70 @@ try {
   assert.ok(english.includes('196,000') && english.includes('2,994,000'));
   await fits(guest);
 
+  const blockHomeImages = (route) => {
+    const request = route.request();
+    return request.resourceType() === 'image' &&
+      new URL(request.url()).origin !== new URL(guest.url()).origin
+      ? route.abort()
+      : route.fallback();
+  };
+  await guest.route('**/*', blockHomeImages);
+  await guest.goto('/');
+  await guest.getByRole('link', { name: 'Explore B2B plans' }).press('Enter');
+  await guest.waitForURL('**/b2b');
+  await guest.unroute('**/*', blockHomeImages);
+  const enterprise = guest.getByRole('region', {
+    name: 'Enterprise',
+    exact: true,
+  });
+  await enterprise
+    .getByRole('link', { name: /Choose Enterprise.*4,990,000/ })
+    .press('Enter');
+  await guest.getByRole('heading', { name: 'B2B sign-in' }).waitFor();
+  assert.match(
+    await guest.locator('main').innerText(),
+    /Enterprise · 4,990,000 ₫\/year/,
+  );
+  await fits(guest);
+  await button(guest, 'Use demo Enterprise').press('Enter');
+  await guest.waitForURL('**/b2b?plan=enterprise-year');
+  const saveAnnual = enterprise.getByRole('button', {
+    name: /Choose Enterprise.*4,990,000/,
+  });
+  await saveAnnual.press('Enter');
+  await enterprise
+    .getByRole('button', { name: /Saved Enterprise.*4,990,000/ })
+    .waitFor();
+  await guest.reload();
+  assert.equal(
+    await enterprise
+      .getByRole('button', { name: /Saved Enterprise.*4,990,000/ })
+      .isDisabled(),
+    true,
+  );
+  await submit(guest, 'Check scheduling access', 'list', 503);
+  await button(guest, 'Sign out of demo').press('Enter');
+  await enterprise
+    .getByRole('link', { name: /Choose Enterprise.*4,990,000/ })
+    .waitFor();
+  await guest.getByRole('link', { name: 'B2B sign-in' }).press('Enter');
+  await button(guest, 'Use demo Professional Organizer').press('Enter');
+  const demoOrganizer = guest.getByRole('region', {
+    name: 'Professional Organizer',
+  });
+  await demoOrganizer
+    .getByRole('button', { name: /Choose Professional Organizer.*499,000/ })
+    .press('Enter');
+  await demoOrganizer
+    .getByRole('button', { name: /Saved Professional Organizer.*499,000/ })
+    .waitFor();
+  await button(guest, 'Sign out of demo').press('Enter');
+  await guest.getByRole('link', { name: 'B2B sign-in' }).press('Enter');
+  await button(guest, 'Use demo Enterprise').press('Enter');
+  await enterprise
+    .getByRole('button', { name: /Saved Enterprise.*4,990,000/ })
+    .waitFor();
+
   const org = await open(enabled, 'org');
   const biz = await open(enabled, 'biz', 1280);
   await submit(org, 'Kiểm tra quyền điều phối', 'list');
@@ -328,7 +392,7 @@ try {
   assert.equal(await org.locator('[name=enterpriseId]').count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    'PASS B2B closed default, budget VI/EN, keyboard, mobile, axe, two parties, partner replacement, session switch, lost response, conflicts, revocation, expiry and late responses. No external requests.',
+    'PASS B2B upgrade, demo sign-in and plan storage, closed default, budget VI/EN, keyboard, mobile, axe, two parties, partner replacement, session switch, lost response, conflicts, revocation, expiry and late responses. No external requests.',
   );
 } finally {
   await browser.close();

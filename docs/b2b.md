@@ -2,7 +2,9 @@
 
 ## Dùng được trong bản build
 
-Vào `/b2b` từ menu hoặc chân trang. Chọn 3, 6 hoặc 12 tháng để so sánh ngân sách theo giá dự kiến trong To-do và kế hoạch B2B. Tổng trả trước chỉ hiển thị khi khoảng thời gian gồm các kỳ trọn vẹn, giả định giá mỗi kỳ giữ nguyên. Chưa có bán gói, cấp tích xanh, quảng cáo, tuyển dụng, thu tiền hay thay đổi O-Rank.
+Trang chủ giới thiệu hai gói B2B. Vào `/b2b` để xem quyền lợi đề xuất và so sánh dự toán 3, 6 hoặc 12 tháng. Tổng trả trước chỉ hiển thị khi khoảng thời gian gồm các kỳ trọn vẹn, giả định giá mỗi kỳ giữ nguyên.
+
+`/b2b/login` cho phép vào tài khoản demo Enterprise hoặc Professional Organizer. Khi đi từ nút chọn gói, trang đăng nhập giữ lại gói và kỳ đã chọn. Phiên demo lưu trong `sessionStorage`, còn lựa chọn gói lưu theo mã tổ chức demo trong `localStorage` và giữ lại sau khi đăng xuất. Liên kết Hustly Space vẫn mở trang đăng nhập bên ngoài. Bản demo chưa bán gói, cấp tích xanh, phân phối quảng cáo, tuyển dụng, thu tiền hay thay đổi O-Rank.
 
 **Điều phối chuyên gia đang đóng.** Nút kiểm tra quyền gọi `POST /api/expert-requests` cùng nguồn. Node mặc định, Vite và hàm Vercel trả `503` và `Cache-Control: no-store`. Không có biến môi trường để mở quyền, không đọc hồ sơ demo làm danh tính. Bản sao tĩnh dùng memory router không gọi API này.
 
@@ -12,15 +14,15 @@ Bản WIP lấy nền điều phối và phiên `6f740ce`. Bản vá Claude `000
 
 | Phần                            | Trạng thái bàn giao                                                                                                                                                                                                                                 |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Trang `/b2b`                    | So sánh dự toán. Nút 3/6/12 tháng chỉ đổi khoảng tính. Trang chưa lưu lựa chọn hay đăng ký gói.                                                                                                                                                     |
+| Trang `/b2b`                    | So sánh dự toán, đăng nhập demo và lưu lựa chọn gói. Nút 3/6/12 tháng chỉ đổi khoảng tính.                                                                                                                                                          |
 | Mock gói Enterprise             | `business`, 499.000 ₫/tháng hoặc 4.990.000 ₫/năm.                                                                                                                                                                                                   |
 | Mock gói Professional Organizer | `organizer`, 199.000 ₫/tháng hoặc 499.000 ₫/3 tháng.                                                                                                                                                                                                |
 | Phiên và quyền                  | Lựa chọn luôn có `billing: 'not-charged'`. Không gọi thanh toán, cấp quyền, thay đổi O-Rank hoặc mở API. [Điều kiện giao dịch](b2b-auth.md) vẫn còn hiệu lực.                                                                                       |
 | Tìm/lọc                         | [API tìm ứng viên](talent-search.md) mặc định trả `503` cho POST. Chỉ dùng hồ sơ và phiên giả trong test. Lọc theo tiêu chí người dùng chọn, sắp theo `handle`. Không chấm điểm, xếp hạng hay quyết định tuyển dụng. Chưa nối giao diện Enterprise. |
 
-**Ghi chú ghép trang từ Claude.** Chỉ khi có mã tổ chức ổn định và chủ trang xác định điểm ghép mới dùng `getOrgPlan(browserStorage(), kind, orgId)` để đọc và `chooseOrgPlan` để lưu. Nếu `ok: false`, báo chưa lưu được. Không gọi `clearOrgPlan` khi đăng xuất. Giá là đề xuất. Cần đối chiếu lại kỳ và giá giữa trang dự toán và module trước khi nối.
+Trang dùng chung danh mục giá với module lưu gói. `getOrgPlan` và `chooseOrgPlan` chỉ nhận hai mã tổ chức demo trong luồng này.
 
-Mock lưu theo cặp loại và mã tổ chức trong `localStorage` tại `hustly-b2b-org-plans-v1`. Dữ liệu nằm trong cùng trình duyệt và origin, có thể bị sửa hoặc xóa, không đồng bộ giữa thiết bị. Không dùng nó làm bằng chứng thanh toán, danh tính hay tư cách thành viên. `business` trong mock và `enterprise` trong bộ xác minh thuộc hai giao diện khác nhau. Chưa ghép hai định danh, chưa có luồng đăng nhập, đăng xuất hoặc thu tiền thật cho gói.
+Mock lưu theo cặp loại và mã tổ chức trong `localStorage` tại `hustly-b2b-org-plans-v1`. Dữ liệu nằm trong cùng trình duyệt và origin, có thể bị sửa hoặc xóa, không đồng bộ giữa thiết bị. Không dùng nó làm bằng chứng thanh toán, danh tính hay tư cách thành viên. `business` trong mock và `enterprise` trong bộ xác minh thuộc hai giao diện khác nhau. Phiên demo độc lập với phiên xác thực và quyền tổ chức ở máy chủ.
 
 ## WIP · Lời mời tuyển dụng (E4)
 

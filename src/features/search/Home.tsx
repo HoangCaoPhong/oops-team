@@ -23,6 +23,7 @@ import {
 import { searchCompetitions } from '../../lib/search';
 import AiOverviewPanel from './AiOverviewPanel';
 import FiltersSidebar from './FiltersSidebar';
+import UpgradeBanner from '../b2b/UpgradeBanner';
 import RoadmapNotice from '../roadmap/RoadmapNotice';
 import CompetitionCard from './CompetitionCard';
 import RightSidebar from './RightSidebar';
@@ -39,7 +40,7 @@ export default function Home() {
   const filters = useMemo(() => readFilters(params), [params]);
   const retryOverview = useRef<(() => void) | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
-  const { key } = useLocation();
+  const { key, pathname } = useLocation();
   const [draft, setDraft] = useState<{ key: string; text: string } | null>(
     null,
   );
@@ -198,6 +199,7 @@ export default function Home() {
           <Search size={16} className="sm:hidden" />
         </button>
       </form>
+      {pathname === '/' && !q && !active.length && <UpgradeBanner />}
       {active.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
           {active.map(({ field, value }) => (
