@@ -14,6 +14,7 @@ import About from './features/about/About';
 import Study from './features/study/Study';
 import NotFound from './pages/NotFound';
 
+const Enterprise = lazy(() => import('./features/enterprise/Enterprise'));
 const StudyCourse = lazy(() => import('./features/study/StudyCourse'));
 const Roadmap = lazy(() => import('./features/roadmap/Roadmap'));
 
@@ -36,6 +37,22 @@ export default function App() {
           <Route path="c/:id" element={<CompetitionDetail />} />
         </Route>
         <Route path="about" element={<About />} />
+        <Route
+          path="enterprise"
+          element={
+            <Suspense
+              fallback={
+                <p role="status" className="py-8">
+                  {lang === 'vi'
+                    ? 'Đang tải trang doanh nghiệp…'
+                    : 'Loading Enterprise…'}
+                </p>
+              }
+            >
+              <Enterprise />
+            </Suspense>
+          }
+        />
         <Route path="projects" element={<Projects />} />
         <Route
           path="roadmap"
