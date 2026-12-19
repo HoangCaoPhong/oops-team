@@ -899,6 +899,8 @@ async function study(page, mobile) {
     .getByRole('link', { name: 'Học tập', exact: true });
   assert.equal(await studyTab.getAttribute('aria-current'), 'page');
   await button(page, 'Switch to English').click();
+  await page.getByText('Paid courses', { exact: true }).waitFor();
+  await page.getByText('Provider · CodeLearn').first().waitFor();
   if (mobile) await button(page, 'Menu').click();
   await link(page.locator('#site-nav'), 'Study').waitFor();
   await button(page, 'Chuyển sang tiếng Việt').click();
@@ -906,10 +908,11 @@ async function study(page, mobile) {
   await link(page, 'Khám phá khóa học').click();
   await page.waitForURL('**/study?topic=build#study-catalog');
   const catalog = page.locator('#study-catalog');
-  await button(catalog, 'Trả phí · CodeLearn').click();
+  await button(catalog, 'Trả phí').click();
   await page.waitForURL('**/study?topic=paid#study-catalog');
   const paid = catalog.getByRole('region', {
-    name: 'Khóa trả phí của CodeLearn',
+    name: 'Khóa học trả phí',
+    exact: true,
   });
   await paid.getByText(/Giá tham khảo.*Xem giá hiện tại/).waitFor();
   assert.match(await paid.locator('time').innerText(), /17:55.*19\/12\/2026/);
@@ -933,6 +936,7 @@ async function study(page, mobile) {
     ],
   ]) {
     const card = paid.getByRole('article').filter({ hasText: title });
+    await card.getByText('Nhà cung cấp · CodeLearn').waitFor();
     const external = card.getByRole('link');
     assert.equal(
       await external.getAttribute('href'),

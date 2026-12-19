@@ -170,8 +170,8 @@ export default function Study() {
                   : 'All courses'
                 : value === 'paid'
                   ? vi
-                    ? 'Trả phí · CodeLearn'
-                    : 'Paid · CodeLearn'
+                    ? 'Trả phí'
+                    : 'Paid'
                   : value === 'started'
                     ? vi
                       ? 'Tiến độ của tôi'
@@ -260,7 +260,7 @@ export default function Study() {
         {paid.length > 0 && (
           <section className="study-paid" aria-labelledby="study-paid-title">
             <h2 id="study-paid-title">
-              {vi ? 'Khóa trả phí của CodeLearn' : 'Paid courses by CodeLearn'}
+              {vi ? 'Khóa học trả phí' : 'Paid courses'}
             </h2>
             <p className="study-description">
               {vi
@@ -285,7 +285,7 @@ export default function Study() {
               {paid.map(({ title, url, priceVnd }) => (
                 <article className="study-card" key={url}>
                   <p className="study-topic">
-                    CodeLearn · {vi ? 'Trả phí' : 'Paid'}
+                    {vi ? 'Nhà cung cấp' : 'Provider'} · CodeLearn
                   </p>
                   <h3>
                     <a href={url} target="_blank" rel="noopener noreferrer">
