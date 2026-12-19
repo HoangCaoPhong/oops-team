@@ -128,9 +128,6 @@ async function check(width, theme) {
   await page.addScriptTag({ content: axe.source });
   await page.getByRole('combobox', { name: 'Giao diện' }).selectOption(theme);
   await enterprise.waitFor();
-  await main
-    .getByText(/hai phiên mô phỏng độc lập.*Giá chỉ là dự kiến/)
-    .waitFor();
   await main.getByRole('radio', { name: /4\.990\.000đ\/năm/ }).check();
   await inspect('enterprise');
   await verify(enterprise, '246810', '482610', 'Đã xác minh demo');

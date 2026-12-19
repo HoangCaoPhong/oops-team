@@ -268,13 +268,6 @@ export default function Layout() {
               : 'Browser storage unavailable. Changes in this tab will be lost on reload.'}
           </p>
         )}
-        {productDemo && (
-          <p className="mx-auto mt-4 max-w-5xl rounded-xl border border-line bg-panel px-4 py-3 text-sm leading-6 text-white/80">
-            {lang === 'vi'
-              ? 'Enterprise và Organizer có hai phiên mô phỏng độc lập. Rời trang sẽ xóa phiên. Giá chỉ là dự kiến. Không tạo tài khoản, gửi thông tin hay thu tiền.'
-              : 'Enterprise and Organizer use separate demo sessions. Leaving the page clears the session. Prices are estimates. The demo never creates accounts, sends messages or charges you.'}
-          </p>
-        )}
         <Outlet />
       </main>
       <Footer local={business} compact={productDemo} />

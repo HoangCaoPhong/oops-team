@@ -99,8 +99,8 @@ export default function Business() {
         </h1>
         <p className="mt-3 max-w-3xl text-white/75">
           {vi
-            ? 'Xem quyền lợi và giá dự kiến của các gói B2B. Bản demo cho phép lưu lựa chọn trên trình duyệt, chưa thu phí hoặc kích hoạt quyền lợi.'
-            : 'Explore proposed B2B benefits and pricing. The demo saves your choice in this browser without billing or activating benefits.'}
+            ? 'Xem quyền lợi và giá dự kiến của các gói B2B.'
+            : 'Explore proposed B2B benefits and pricing.'}
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
           {account ? (
