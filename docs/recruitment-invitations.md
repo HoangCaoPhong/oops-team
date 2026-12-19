@@ -30,16 +30,16 @@ Lỗi: `400` (trường lạ, sai kiểu, nội dung không hợp lệ, có thô
 
 Chỉ phần ghép nối phía máy chủ được gọi `createRecruitmentHandlers({ enabled: true, verify, candidates, store, limit })`. Thiếu một thứ là vẫn đóng.
 
-- `verify(request, signal, bodySha256, { action })`: lớp phiên và quyền thành viên trả `authenticated`, `authorized`, `originVerified`, `organizationVerified`, `subject`, `organization`, `expiresAt`. Lát này không làm lớp phiên.
+- `verify(request, signal, bodySha256, { action })`: lớp phiên và quyền thành viên trả `authenticated`, `authorized`, `originVerified`, `organizationVerified`, `subject`, `organization`, `expiresAt` và `sessionId`. Dựng bằng `createMemberVerify({ auth, capability: 'canInviteCandidates' })` từ cùng cổng phiên với điều phối, xem [phiên và thành viên dùng chung](b2b-access.md).
 - `candidates.get(handle, signal)`: nguồn hồ sơ thật, trả `{ handle, openToRecruiters, demo? }` hoặc `null`.
-- `store.atomic(organization, update)`: một bản ghi bền cho mỗi tổ chức; đọc, lấy giờ của kho và ghi trong một giao dịch; bản ghi chưa có thì trả `null`; lỗi thì ném.
+- `store.atomic(organization, update, { sessionId, subjectId })`: một bản ghi bền cho mỗi tổ chức; đọc, lấy giờ của kho, đọc ảnh chụp quyền theo khóa phiên và ghi trong một giao dịch; bản ghi chưa có thì trả `null`; lỗi thì ném. E4 kiểm lại quyền trên ảnh chụp đó trước commit; thu hồi trước commit trả `401` hoặc `403` và không ghi.
 - `limit: { max, windowMs }`: giới hạn số lời mời mỗi tổ chức trong một khoảng thời gian. Không có số mặc định.
 
 ## Chưa có, cần chốt trước khi bật
 
-1. Lớp phiên và quyền thành viên (đang có worker riêng), gồm ai trong tổ chức được gửi hay xem lời mời.
+1. Nhà cung cấp phiên và nguồn thành viên (D1, D2 trong [phiên và thành viên dùng chung](b2b-access.md)), gồm ai trong tổ chức có `canInviteCandidates`.
 2. Kho hồ sơ thật có công tắc đồng ý nhận lời mời do chính ứng viên bật.
-3. Kho lưu bền cho lời mời, thời gian giữ và cách xoá lời mời (có tên, nội dung gửi ứng viên).
+3. Kho lưu bền cho lời mời, chung giao dịch với nguồn thành viên (D3), thời gian giữ và cách xoá lời mời (có tên, nội dung gửi ứng viên).
 4. Con số giới hạn gửi và ai kiểm duyệt nội dung (R7).
 5. Gói nào được liên hệ ứng viên; gói đã chọn nhưng chưa trả tiền có mở tính năng này không (R6, G5).
 6. Kho xác minh doanh nghiệp (E1) để có `organizationVerified`; tổ chức bị thu hồi thì lời mời cũ ra sao (R4). Hiện tổ chức chưa duyệt hay bị thu hồi không tạo và cũng không xem được.
@@ -49,4 +49,4 @@ Chỉ phần ghép nối phía máy chủ được gọi `createRecruitmentHandl
 
 ## Kiểm thử
 
-`node --test scripts/recruitment.test.mjs` chạy trên Node thuần, không cần cài gói, chỉ dùng hồ sơ giả.
+`node --test scripts/recruitment.test.mjs scripts/b2b-access.test.mjs` chạy trên Node thuần, không cần cài gói, chỉ dùng hồ sơ và phiên giả.

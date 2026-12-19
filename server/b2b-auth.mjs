@@ -9,20 +9,29 @@ function trustedOrigin(origin) {
   );
 }
 
-function credential(req, origin, name) {
+// One header from a Node IncomingMessage or a Web Request (Vercel functions).
+function header(req, name) {
   const headers = req?.headers;
-  const site = headers?.['sec-fetch-site'];
+  const value =
+    typeof headers?.get === 'function' ? headers.get(name) : headers?.[name];
+  return typeof value === 'string' ? value : undefined;
+}
+
+// The session cookie of a same-origin POST, or null. Shared by every B2B API.
+export function readCredential(req, origin, name) {
+  const site = header(req, 'sec-fetch-site');
+  const cookie = header(req, 'cookie');
   if (
     req?.method !== 'POST' ||
-    headers?.origin !== origin ||
+    header(req, 'origin') !== origin ||
     (site !== undefined && site !== 'same-origin') ||
-    typeof headers.cookie !== 'string'
+    cookie === undefined
   )
     return null;
 
   // Reject ambiguous cookies. Never fall back to another credential or user header.
   let value;
-  for (const pair of headers.cookie.split(';')) {
+  for (const pair of cookie.split(';')) {
     const item = pair.trimStart();
     const separator = item.indexOf('=');
     const key = separator < 0 ? item : item.slice(0, separator);
@@ -139,6 +148,17 @@ export function organizationFromAccess(
   };
 }
 
+// True when the server composition root supplied every session dependency.
+export function authConfigured(auth) {
+  return (
+    trustedOrigin(auth?.origin) &&
+    typeof auth.cookieName === 'string' &&
+    /^[a-zA-Z0-9_.-]+$/.test(auth.cookieName) &&
+    typeof auth.verifySession === 'function' &&
+    typeof auth.readAccess === 'function'
+  );
+}
+
 // A missing dependency leaves the route disabled. There is no local session mode.
 export function createOrganizationVerifier({
   origin,
@@ -146,17 +166,11 @@ export function createOrganizationVerifier({
   verifySession,
   readAccess,
 } = {}) {
-  if (
-    !trustedOrigin(origin) ||
-    typeof cookieName !== 'string' ||
-    !/^[a-zA-Z0-9_.-]+$/.test(cookieName) ||
-    typeof verifySession !== 'function' ||
-    typeof readAccess !== 'function'
-  )
+  if (!authConfigured({ origin, cookieName, verifySession, readAccess }))
     return null;
 
   return async function verifyOrganization(req) {
-    const value = credential(req, origin, cookieName);
+    const value = readCredential(req, origin, cookieName);
     if (value === null) return null;
 
     try {
