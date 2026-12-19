@@ -824,6 +824,296 @@ async function recovery(page) {
   );
 }
 
+async function enterprise(page, mobile) {
+  await page.goto('/projects');
+  if (mobile) await button(page, 'Menu').press('Enter');
+  await page.locator('#site-nav a[href="/b2b"]').press('Enter');
+  await page.getByRole('link', { name: /Thử demo Enterprise/ }).press('Enter');
+  await page.waitForURL('**/enterprise');
+  const main = page.getByRole('main');
+  const login = button(main, 'Đăng nhập demo');
+  const contact = main.getByRole('button', { name: /^Liên hệ/ });
+  const badge = main.getByText('Đã xác minh demo');
+  const annual = /4\.990\.000đ\/năm/;
+  await main.getByRole('radio', { name: annual }).press('Space');
+  assert.match(await main.innerText(), /499\.000đ\/tháng/);
+  assert.equal(await contact.count(), 0);
+  await check(page, 'enterprise plans');
+
+  await login.press('Enter');
+  const code = main.getByRole('textbox', { name: 'Mã xác minh demo' });
+  await code.fill('000000');
+  await code.press('Enter');
+  await main.getByRole('alert').waitFor();
+  assert.equal(await badge.count(), 0);
+  assert.equal(await contact.count(), 0);
+  await code.fill('482610');
+  await code.press('Enter');
+  await badge.waitFor();
+  assert.match(await main.innerText(), annual);
+  assert.doesNotMatch(await main.innerText(), /Nguyễn Văn Đức|Vũ Thanh An/);
+  await check(page, 'enterprise candidates');
+
+  const role = main.getByRole('combobox', { name: 'Vị trí tuyển dụng' });
+  const city = main.getByRole('combobox', { name: 'Khu vực' });
+  const query = main.getByRole('searchbox', { name: 'Kỹ năng hoặc từ khóa' });
+  const clear = button(main, 'Xóa bộ lọc');
+  const logout = button(main, 'Đăng xuất demo');
+  const summaries = main.locator('summary');
+  // Check actual accessible names rather than just the visually hidden text.
+  const session = await page.context().newCDPSession(page);
+  const { nodes } = await session.send('Accessibility.getFullAXTree');
+  await session.detach();
+  const names = nodes
+    .filter((n) => n.role?.value === 'DisclosureTriangle')
+    .map((n) => n.name.value);
+  for (const name of await main.locator('li h2').allTextContents()) {
+    assert.ok(
+      names.some(
+        (label) =>
+          label.includes('thành tích đã duyệt') && label.includes(name),
+      ),
+      'achievement disclosure for ' + name,
+    );
+  }
+  if (mobile) {
+    const original = page.viewportSize();
+    for (const [width, height] of [
+      [390, 844],
+      [640, 480],
+      [1023, 600],
+    ]) {
+      await page.setViewportSize({ width, height });
+      for (const [from, target] of [
+        [summaries.first(), clear],
+        [role, logout],
+      ]) {
+        await from.focus();
+        // A control behind the sticky header is still inside the viewport.
+        await target.evaluate((el) =>
+          globalThis.scrollBy(0, el.getBoundingClientRect().top - 4),
+        );
+        await page.keyboard.press('Shift+Tab');
+        const visible = await target.evaluate(async (el) => {
+          await new Promise((resolve) =>
+            globalThis.requestAnimationFrame(resolve),
+          );
+          const bar = el.ownerDocument
+            .querySelector('header.sticky')
+            .getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          return (
+            el.matches(':focus-visible') &&
+            box.top >= bar.bottom &&
+            box.bottom <= globalThis.innerHeight
+          );
+        });
+        assert.ok(
+          visible,
+          'Shift+Tab obscured ' + (await target.innerText()) + ' at ' + width,
+        );
+      }
+    }
+    console.log('PASS Enterprise reverse focus at 390×844, 640×480, 1023×600');
+    for (const width of [640, 768, 1023]) {
+      await page.setViewportSize({ width, height: 900 });
+      const [a, b, c] = await Promise.all(
+        [role, city, query].map((el) => el.boundingBox()),
+      );
+      assert.ok(
+        a.x < b.x && a.y === b.y && c.y >= b.y + b.height,
+        'filter layout at ' + width,
+      );
+      await role.focus();
+      for (const target of [city, query, clear]) {
+        await page.keyboard.press('Tab');
+        assert.ok(
+          await target.evaluate((el) => el.matches(':focus-visible')),
+          'filter Tab at ' + width,
+        );
+      }
+    }
+    await page.setViewportSize(original);
+    console.log('PASS Enterprise filter geometry and Tab at 640, 768, 1023');
+  }
+  const quang = main.locator('li').filter({ hasText: 'Phạm Minh Quang' });
+  await role.selectOption('developer');
+  await quang.waitFor();
+  assert.equal(await contact.count(), 1);
+  for (const term of ['C++', 'C#', 'Figma']) {
+    await query.fill(term);
+    await quang.waitFor({ state: 'hidden' });
+    assert.equal(await contact.count(), 0);
+  }
+  await clear.press('Enter');
+  await role.selectOption('backend');
+  await quang.getByText(/Lập trình backend/).waitFor();
+  const invite = quang.getByRole('button', { name: /^Liên hệ/ });
+  await invite.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await dialog.waitFor();
+  await check(page, 'enterprise invitation');
+  // Reopening before the old dialog's queued close event must keep the new draft open.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await dialog.waitFor();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.ok(await invite.evaluate((el) => el.matches(':focus')));
+
+  const message = 'Bạn có muốn trao đổi về dự án Node.js không?';
+  await invite.press('Enter');
+  await dialog.getByRole('textbox', { name: 'Lời mời' }).fill(message);
+  await button(dialog, 'Mô phỏng gửi').press('Enter');
+  await dialog.waitFor({ state: 'hidden' });
+  const quangReview = quang.getByRole('button', { name: /^Xem lời mời/ });
+  assert.ok(
+    await quangReview.evaluate((el) => el.matches(':focus-visible')),
+    'focus after sending',
+  );
+  await clear.press('Enter');
+  await role.selectOption('developer');
+  await quang.getByText(/Lập trình web/).waitFor();
+  await city.selectOption('Hồ Chí Minh');
+  await quang.waitFor({ state: 'hidden' });
+  await city.selectOption('Hà Nội');
+  const review = main.getByRole('button', { name: /^Xem lời mời/ });
+  await quangReview.press('Enter');
+  const saved = dialog.getByRole('textbox', { name: 'Lời mời' });
+  assert.equal(await saved.inputValue(), message);
+  assert.match(await dialog.innerText(), /Lập trình backend/);
+  assert.doesNotMatch(await dialog.innerText(), /Lập trình web/);
+  console.log(
+    'PASS Enterprise C++/C# and saved backend invitation after role change',
+  );
+  assert.equal(await button(dialog, 'Mô phỏng gửi').count(), 0);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await review.count(), 1);
+  assert.ok(
+    await quangReview.evaluate((el) => el.matches(':focus-visible')),
+    'focus after review',
+  );
+  await logout.press('Enter');
+  await login.waitFor();
+  assert.equal(await review.count(), 0);
+  assert.equal(await contact.count(), 0);
+  assert.equal(await badge.count(), 0);
+  await login.press('Enter');
+  await code.fill('482610');
+  await code.press('Enter');
+  await badge.waitFor();
+  assert.match(await main.innerText(), /499\.000đ\/tháng/);
+  assert.equal(await review.count(), 0);
+  assert.equal(await contact.count(), 5);
+
+  const choice = quang.getByRole('combobox', {
+    name: /Vị trí mời Phạm Minh Quang/,
+  });
+  const cardRole = quang.locator('h2 + p');
+  for (const term of ['developer', 'Node.js', 'web backend', 'web + backend']) {
+    await query.fill(term);
+    assert.equal(await choice.count(), 1);
+    assert.equal(await choice.inputValue(), '');
+    assert.ok(await invite.isDisabled());
+  }
+  await choice.selectOption('developer');
+  assert.match(await cardRole.innerText(), /Lập trình web/);
+  await invite.press('Enter');
+  assert.match(await saved.inputValue(), /Lập trình web/);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  await query.fill('Quang');
+  assert.ok(
+    await invite.isDisabled(),
+    'old choice must not leak across filters',
+  );
+
+  await query.fill('backend nodejs Figma');
+  assert.equal(await main.locator('li').count(), 0);
+  for (const term of [
+    'backend',
+    'backend node js',
+    'Lập trình back-end + NodeJS',
+  ]) {
+    await query.fill(term);
+    assert.equal(await role.inputValue(), '');
+    assert.equal(await choice.count(), 0);
+    assert.match(await cardRole.innerText(), /Lập trình backend/);
+    assert.doesNotMatch(await cardRole.innerText(), /Lập trình web/);
+  }
+  await invite.press('Enter');
+  const draft = await saved.inputValue();
+  assert.match(draft, /Lập trình backend/);
+  await button(dialog, 'Mô phỏng gửi').press('Enter');
+  await dialog.waitFor({ state: 'hidden' });
+  await query.fill('web');
+  await quangReview.press('Enter');
+  assert.equal(await saved.inputValue(), draft);
+  assert.match(await dialog.innerText(), /Lập trình backend/);
+  await button(dialog, 'Đóng').press('Enter');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.ok(await quangReview.evaluate((el) => el.matches(':focus-visible')));
+  console.log(
+    'PASS Enterprise keyword, ambiguous roles, accessible names and restored focus',
+  );
+
+  if (mobile) {
+    const original = page.viewportSize();
+    await clear.press('Enter');
+    const trigger = main.locator('li').first().getByRole('button');
+    await page.setViewportSize({ width: 320, height: 568 });
+    await trigger.press('Enter');
+    await dialog.waitFor();
+    await page.setViewportSize({ width: 320, height: 250 });
+    await page.waitForFunction(() => {
+      const field = globalThis.document.querySelector('dialog[open] textarea');
+      if (!field || !field.matches(':focus')) return false;
+      const box = field.getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= globalThis.innerHeight + 1;
+    });
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+
+    await page.setViewportSize({ width: 360, height: 600 });
+    const visibleFocus = () =>
+      trigger.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const bar = el.ownerDocument.querySelector('header.sticky');
+        return (
+          el.matches(':focus-visible') &&
+          box.top >= bar.getBoundingClientRect().bottom &&
+          box.bottom <= globalThis.innerHeight + 1
+        );
+      });
+    // Saving inserts the status above a trigger at the bottom of the viewport.
+    await summaries.first().focus();
+    await page.keyboard.press('Tab');
+    await trigger.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    assert.ok(await visibleFocus(), 'contact starts in view');
+    await page.keyboard.press('Enter');
+    await button(dialog, 'Mô phỏng gửi').press('Enter');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.ok(
+      await visibleFocus(),
+      'review button visible after status appears',
+    );
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(() => globalThis.scrollTo(0, 0));
+    await trigger.press('Enter');
+    await dialog.waitFor();
+    await page.setViewportSize({ width: 1280, height: 360 });
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.ok(await visibleFocus(), 'review button visible after resize');
+    await page.setViewportSize(original);
+    console.log(
+      'PASS Enterprise visible focus in resized dialog, after send and resized review',
+    );
+  }
+}
+
 async function contestReviews(page) {
   await page.goto('/c/hack-at-hustly');
   const dialog = page.getByRole('dialog', { name: 'HACK@HUSTLY' });
@@ -1071,6 +1361,7 @@ try {
     const page = await ctx.newPage();
     // Run the original axe checks in Dark at a stable point in the demo data.
     await page.clock.setFixedTime(new Date('2026-12-18T13:00:00Z'));
+    await enterprise(page, width < 1024);
     await contestReviews(page);
     await search(page, width < 1024);
     await profile(page);
@@ -1087,7 +1378,7 @@ try {
     console.log(
       'PASS',
       width,
-      'contest reviews, search, profile, social, contest ranking, about, response ordering, retry, storage recovery and Study',
+      'enterprise, contest reviews, search, profile, social, contest ranking, about, response ordering, retry, storage recovery and Study',
     );
   }
   assert.deepEqual(errors, []);

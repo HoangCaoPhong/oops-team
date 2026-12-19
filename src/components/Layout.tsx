@@ -16,7 +16,11 @@ export default function Layout() {
   const memoryOnly = useMemoryOnly();
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
-  const business = !!useMatch('/b2b/*');
+  const hub = useMatch('/b2b/*');
+  const enterprise = useMatch('/enterprise');
+  const organizer = useMatch('/organizer');
+  const productDemo = Boolean(enterprise || organizer);
+  const business = Boolean(hub || productDemo);
   const menu = useRef<HTMLButtonElement>(null);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -188,6 +192,16 @@ export default function Layout() {
               <NavLink to="/b2b" className="nav-item">
                 B2B
               </NavLink>
+              {business && (
+                <>
+                  <NavLink to="/enterprise" className="nav-item">
+                    {t('enterprise')}
+                  </NavLink>
+                  <NavLink to="/organizer" className="nav-item">
+                    {t('organizers')}
+                  </NavLink>
+                </>
+              )}
               <div className="flex gap-3 lg:hidden">
                 {create}
                 {langButton}
@@ -254,9 +268,16 @@ export default function Layout() {
               : 'Browser storage unavailable. Changes in this tab will be lost on reload.'}
           </p>
         )}
+        {productDemo && (
+          <p className="mx-auto mt-4 max-w-5xl rounded-xl border border-line bg-panel px-4 py-3 text-sm leading-6 text-white/80">
+            {lang === 'vi'
+              ? 'Enterprise và Organizer có hai phiên mô phỏng độc lập. Rời trang sẽ xóa phiên. Giá chỉ là dự kiến. Không tạo tài khoản, gửi thông tin hay thu tiền.'
+              : 'Enterprise and Organizer use separate demo sessions. Leaving the page clears the session. Prices are estimates. The demo never creates accounts, sends messages or charges you.'}
+          </p>
+        )}
         <Outlet />
       </main>
-      <Footer local={business} />
+      <Footer local={business} compact={productDemo} />
     </div>
   );
 }

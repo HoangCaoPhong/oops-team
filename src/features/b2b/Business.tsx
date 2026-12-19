@@ -200,6 +200,12 @@ export default function Business() {
                   </li>
                 ))}
               </ul>
+              <Link
+                to={kind === 'business' ? '/enterprise' : '/organizer'}
+                className="w-fit text-sm font-medium text-brand hover:underline"
+              >
+                {vi ? 'Thử demo' : 'Explore demo'} {title} →
+              </Link>
               <div className="space-y-2 border-t border-line pt-4">
                 {[monthly, prepaid].map((plan) => {
                   const price =

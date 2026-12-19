@@ -16,6 +16,12 @@ import NotFound from './pages/NotFound';
 
 const BusinessLogin = lazy(() => import('./features/b2b/BusinessLogin'));
 const Business = lazy(() => import('./features/b2b/Business'));
+const Enterprise = lazy(() => import('./features/enterprise/Enterprise'));
+const Organizer = lazy(() =>
+  import('./features/organizer/ProfessionalOrganizer').then((module) => ({
+    default: module.ProfessionalOrganizer,
+  })),
+);
 const StudyCourse = lazy(() => import('./features/study/StudyCourse'));
 const Roadmap = lazy(() => import('./features/roadmap/Roadmap'));
 
@@ -66,6 +72,38 @@ export default function App() {
           }
         />
         <Route path="about" element={<About />} />
+        <Route
+          path="enterprise"
+          element={
+            <Suspense
+              fallback={
+                <p role="status" className="py-8">
+                  {lang === 'vi'
+                    ? 'Đang tải trang doanh nghiệp…'
+                    : 'Loading Enterprise…'}
+                </p>
+              }
+            >
+              <Enterprise />
+            </Suspense>
+          }
+        />
+        <Route
+          path="organizer"
+          element={
+            <Suspense
+              fallback={
+                <p role="status" className="py-8">
+                  {lang === 'vi'
+                    ? 'Đang tải trang ban tổ chức…'
+                    : 'Loading Organizer…'}
+                </p>
+              }
+            >
+              <Organizer />
+            </Suspense>
+          }
+        />
         <Route path="projects" element={<Projects />} />
         <Route
           path="roadmap"

@@ -8,6 +8,13 @@ Trang chủ giới thiệu hai gói B2B. Vào `/b2b` để xem quyền lợi đ�
 
 **Điều phối chuyên gia đang đóng.** Nút kiểm tra quyền gọi `POST /api/expert-requests` cùng nguồn. Node mặc định, Vite và hàm Vercel trả `503` và `Cache-Control: no-store`. Không có biến môi trường để mở quyền, không đọc hồ sơ demo làm danh tính. Bản sao tĩnh dùng memory router không gọi API này.
 
+## Hai trang thử tính năng
+
+- `/enterprise` dùng mã xác minh mẫu để mở bộ lọc ứng viên và thử lời mời tuyển dụng với hồ sơ demo.
+- `/organizer` cho phép chọn tổ chức mẫu, thử mã xác minh, bật chiến dịch mẫu và mô phỏng kết nối chuyên gia.
+
+Mở hai trang từ thẻ gói trên `/b2b`. Mỗi trang có trạng thái thử riêng và đặt lại khi rời trang hoặc tải lại. Thao tác trên các trang này không gọi API B2B.
+
 ## WIP · Gói theo tổ chức, chưa thu tiền
 
 Bản WIP lấy nền điều phối và phiên `6f740ce`. Bản vá Claude `0001-feat-b2b-luu-goi-theo-to-chuc.patch` có đầu thư `ac0e205`. Ghi chú `ghi-chu-ban-va.md` ngày 19/12/2026 nêu nền `6d0712b`. Bản vá áp sạch trên cả hai nền, chỉ thêm [module gói](../src/features/b2b-plans/orgPlans.ts) và [12 kiểm thử](../scripts/b2b-org-plans.test.mjs). Commit local `05f9763` giữ nguyên hai tệp. Không có object gốc `ac0e205` để xác minh trực tiếp quan hệ cha.
