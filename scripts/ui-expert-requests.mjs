@@ -121,7 +121,7 @@ try {
   await button(guest, 'Menu').press('Enter');
   await guest
     .locator('#site-nav')
-    .getByRole('link', { name: 'B2B', exact: true })
+    .getByRole('link', { name: 'Nâng cấp', exact: true })
     .press('Enter');
   await guest.locator('#site-nav').waitFor({ state: 'hidden' });
   await button(guest, 'Kiểm tra quyền điều phối').waitFor();

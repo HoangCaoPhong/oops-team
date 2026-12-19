@@ -190,7 +190,7 @@ export default function Layout() {
             </NavLink>
             <div className="col-span-full flex flex-col gap-3 [@media(height<25rem)]:flex-row [@media(height<25rem)]:flex-wrap lg:contents">
               <NavLink to="/b2b" className="nav-item">
-                B2B
+                {t('upgrade')}
               </NavLink>
               {business && (
                 <>

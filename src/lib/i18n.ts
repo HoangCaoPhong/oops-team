@@ -8,6 +8,7 @@ const dict = {
   activities: { vi: 'Hoạt động', en: 'Your Activities' },
   enterprise: { vi: 'Doanh nghiệp', en: 'Business' },
   aboutPage: { vi: 'Giới thiệu', en: 'About' },
+  upgrade: { vi: 'Nâng cấp', en: 'Upgrade' },
   createProject: { vi: 'Tạo dự án', en: 'Create Project' },
   login: { vi: 'Đăng nhập', en: 'Login' },
   myProfile: { vi: 'Hồ sơ của tôi', en: 'My profile' },
