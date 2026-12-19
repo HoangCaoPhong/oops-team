@@ -62,6 +62,16 @@ try {
     });
     await roadmap.waitFor();
     if (width >= 1024) {
+      const about = await page
+        .locator('#site-nav a[href="/about"]')
+        .boundingBox();
+      const create = await page
+        .locator('header a.btn-white:visible')
+        .boundingBox();
+      assert(
+        about && create && about.x + about.width <= create.x,
+        'About overlaps Create Project at ' + width,
+      );
       const [search, notice, filters, results, sidebar] = await Promise.all([
         page.getByRole('search').first().boundingBox(),
         roadmap.boundingBox(),

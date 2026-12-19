@@ -11,6 +11,7 @@ const routes = [
   '/?q=startup',
   '/?q=qwzxv',
   '/projects',
+  '/about',
   '/leaderboard',
   '/your-activities',
   '/me',

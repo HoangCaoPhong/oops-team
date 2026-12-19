@@ -28,6 +28,7 @@ export default function Footer() {
             <Link to="/leaderboard">{t('people')}</Link>
             <Link to="/study">{t('study')}</Link>
             <Link to="/your-activities">{t('activities')}</Link>
+            <Link to="/about">{t('aboutPage')}</Link>
           </div>
         </div>
         <div className="flex flex-wrap justify-between gap-4 border-t border-line pt-7">

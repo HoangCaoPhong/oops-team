@@ -10,6 +10,7 @@ import Leaderboard from './features/profile/Leaderboard';
 import RankingPage from './features/contest-ranking/RankingPage';
 import ContestLeaderboard from './features/contest-ranking/ContestLeaderboard';
 import Activities from './features/profile/Activities';
+import About from './features/about/About';
 import Study from './features/study/Study';
 import NotFound from './pages/NotFound';
 
@@ -34,6 +35,7 @@ export default function App() {
         <Route path="/" element={<Home />}>
           <Route path="c/:id" element={<CompetitionDetail />} />
         </Route>
+        <Route path="about" element={<About />} />
         <Route path="projects" element={<Projects />} />
         <Route
           path="roadmap"

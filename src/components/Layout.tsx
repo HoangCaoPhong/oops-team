@@ -1,4 +1,4 @@
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { FolderPlus, Menu, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Logo from './Logo';
@@ -127,7 +127,7 @@ export default function Layout() {
             id="site-nav"
             onClick={() => setOpen(false)}
             aria-label={lang === 'vi' ? 'Điều hướng chính' : 'Main navigation'}
-            className={`absolute top-full left-0 w-full grid-cols-1 gap-3 overflow-y-auto scroll-py-1.5 [@media(height<25rem)]:grid-cols-2 [@media(height<25rem)]:gap-y-2 bg-ink px-5 pt-1.5 pb-5 text-sm text-white/70 ${open ? 'grid' : 'hidden'} lg:static lg:flex lg:w-auto lg:flex-row lg:gap-4 lg:overflow-visible xl:gap-8 lg:bg-transparent lg:p-0`}
+            className={`absolute top-full left-0 max-h-[calc(100dvh-var(--bar-height,4rem))] w-full grid-cols-1 gap-3 overflow-y-auto scroll-py-1.5 [@media(height<25rem)]:grid-cols-2 [@media(height<25rem)]:gap-y-2 bg-ink px-5 pt-1.5 pb-5 text-sm text-white/70 ${open ? 'grid' : 'hidden'} lg:static lg:flex lg:max-h-none lg:w-auto lg:flex-row lg:gap-4 lg:overflow-visible xl:gap-8 lg:bg-transparent lg:p-0`}
           >
             <Link
               to="/"
@@ -179,6 +179,9 @@ export default function Layout() {
             >
               {t('activities')}
             </Link>
+            <NavLink to="/about" className="nav-item">
+              {t('aboutPage')}
+            </NavLink>
             <div className="col-span-full flex gap-3 lg:hidden">
               {create}
               {langButton}

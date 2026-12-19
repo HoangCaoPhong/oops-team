@@ -6,6 +6,7 @@ const dict = {
   people: { vi: 'Bảng xếp hạng', en: 'Leaderboard' },
   study: { vi: 'Study', en: 'Study' },
   activities: { vi: 'Hoạt động', en: 'Your Activities' },
+  aboutPage: { vi: 'Giới thiệu', en: 'About' },
   createProject: { vi: 'Tạo dự án', en: 'Create Project' },
   login: { vi: 'Đăng nhập', en: 'Login' },
   myProfile: { vi: 'Hồ sơ của tôi', en: 'My profile' },
