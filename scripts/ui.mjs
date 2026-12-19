@@ -202,8 +202,13 @@ async function landscapeMenu(page) {
   const original = page.viewportSize();
   const menu = button(page, 'Menu');
   const nav = page.locator('#site-nav');
-  for (const width of [568, 390]) {
-    await page.setViewportSize({ width, height: 320 });
+  for (const [width, height] of [
+    [568, 320],
+    [390, 320],
+    [667, 375],
+    [320, 240],
+  ]) {
+    await page.setViewportSize({ width, height });
     for (const lang of ['vi', 'en']) {
       await menu.press('Space');
       await nav.locator('a:focus').waitFor();
@@ -221,7 +226,7 @@ async function landscapeMenu(page) {
       assert.deepEqual(
         clipped,
         [],
-        'Clipped menu at ' + width + 'x320 (' + lang + ')',
+        'Clipped menu at ' + width + 'x' + height + ' (' + lang + ')',
       );
       const action =
         lang === 'vi' ? 'Switch to English' : 'Chuyển sang tiếng Việt';
@@ -266,6 +271,7 @@ async function about(page) {
   assert.equal(await team.getByRole('listitem').count(), 3);
   const project = page.getByRole('region', { name: 'Về dự án' });
   assert.equal(await project.getByRole('link').count(), 3);
+  assert.match(await project.innerText(), /điểm O-Rank/);
   await check(page, 'about');
   await link(project, 'So sánh các mùa thi').click();
   await page.getByRole('button', { name: 'O-Rank', pressed: true }).waitFor();
@@ -276,7 +282,15 @@ async function about(page) {
   await button(page, 'Switch to English').click();
   await page.getByRole('heading', { name: 'About Us' }).waitFor();
   await page.getByRole('heading', { name: 'About the Project' }).waitFor();
+  assert.match(await page.locator('main').innerText(), /O-Rank points/);
   await check(page, 'about English');
+  await link(page.locator('footer'), 'Study').click();
+  await link(page, 'Explore courses').waitFor();
+  if (mobile) await menu.press('Enter');
+  assert.equal(await link(nav, 'Study').getAttribute('aria-current'), 'page');
+  await link(nav, 'About').press('Enter');
+  await page.locator('h1:focus').waitFor();
+  assert.equal(new URL(page.url()).pathname, '/about');
   if (mobile) await menu.click();
   await button(page, 'Chuyển sang tiếng Việt').click();
 }
