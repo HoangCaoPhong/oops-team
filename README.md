@@ -6,7 +6,7 @@ Prototype React, TypeScript và Vite của đội OOPS! cho Hack@Hustly 2026.
 
 - Trang chủ có tìm kiếm tiếng Việt và tiếng Anh, bộ lọc, phân trang, bảng chi tiết và tổng quan kết quả. Thử tìm `American Computer`, lọc `Học sinh THPT`, mở thẻ rồi nhấn Escape. Từ khoá và bộ lọc vẫn còn trên URL.
 - Trang Dự án có tìm kiếm, lọc, sắp xếp và ba kiểu hiển thị. Thao tác tạo dự án và đăng nhập dẫn đến Hustly. Ô đề xuất cuộc thi chạy trên trình duyệt.
-- Hồ sơ, kết nối, hoạt động và điểm HCORE dùng dữ liệu minh hoạ. Danh mục gồm 11 cuộc thi lấy mẫu và một mục thử nghiệm. Trang Dự án dùng ba bản ghi mẫu.
+- Hồ sơ, kết nối, hoạt động và điểm O-Rank dùng dữ liệu minh hoạ. Danh mục gồm 11 cuộc thi lấy mẫu và một mục thử nghiệm. Trang Dự án dùng ba bản ghi mẫu.
 
 ## Chạy local
 
@@ -30,7 +30,7 @@ Chạy `npm run test:ui` để kiểm tra giao diện bằng Playwright ở 320,
 
 ## Mốc nộp demo
 
-Booklet ghi hạn nộp 23:59 ngày 19/12/2026. Prototype cần bấm qua được flow chính và mở được đến hết 20/12. Thư mục nộp có founder memo tối đa một trang A4 và video tối đa ba phút. Ghi link prototype và link repo public nếu có ngay đầu memo. [Booklet](https://drive.google.com/file/d/135t2lWH7wPybwoQftn5X1wxTCDIu8hdI/view)
+Hạn đăng ký [HACK@HUSTLY](https://www.hustlyspace.com/c/6Egf9ne6yu) là ngày 13/12/2026. Các đội đã đăng ký cần nộp bài trước 21:00 ngày 19/12/2026 (giờ Việt Nam). Prototype cần bấm qua được flow chính và mở được đến hết 20/12. Thư mục nộp có founder memo tối đa một trang A4 và video tối đa ba phút. Ghi link prototype và link repo public nếu có ngay đầu memo. [Booklet Final, trang 6 và 10](https://drive.google.com/file/d/1c0gS0M9x1d6NrGTUlyJoeAMXlENXf0Ih/view?usp=sharing)
 
 ## Tìm kiếm và hồ sơ
 

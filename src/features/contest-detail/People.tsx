@@ -2,34 +2,46 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck } from 'lucide-react';
 import Avatar from '../../components/Avatar';
-import TierBadge from '../../components/TierBadge';
+import ORankChip from '../../components/ORankChip';
 import { byId } from '../../data';
 import { peopleByHandle } from '../../data/people';
 import {
   achievementPoints,
+  achievementRank,
+  achievementRowKeys,
   creditedResults,
   currentYear,
   levelFor,
-  personScore,
   RESULT_VI,
   type Achievement,
-} from '../../lib/hcore';
+} from '../../lib/orank';
 
-type Entry = {
+type Profile = {
   handle: string;
   name: string;
   school: string;
   headline: string;
   skills: string[];
   achievements: Achievement[];
-  relation: string;
 };
+
+type Entry = Profile & { relation: string; hasResult: boolean };
 
 const TOP = new Set(['Winner', '1st Runner-up', '2nd Runner-up']);
 
-function Metrics({ person, vi }: { person: Entry; vi: boolean }) {
-  const since = currentYear() - 1;
-  const credited = creditedResults(person.achievements);
+function Metrics({
+  credited,
+  vi,
+}: {
+  credited: ReturnType<typeof creditedResults>;
+  vi: boolean;
+}) {
+  const year = currentYear();
+  const since = year - 1;
+  // Re-matching winners alone would lose old titles that disambiguate IDs.
+  const sumPoints = (rows: typeof credited) =>
+    rows.reduce((sum, a) => sum + achievementPoints(a), 0);
+  const total = sumPoints(credited);
   const recent = credited.filter((a) => a.year >= since);
   const rows = [
     [vi ? 'Thành tích' : 'Results', credited.length, recent.length],
@@ -38,20 +50,14 @@ function Metrics({ person, vi }: { person: Entry; vi: boolean }) {
       credited.filter((a) => TOP.has(a.result)).length,
       recent.filter((a) => TOP.has(a.result)).length,
     ],
-    [
-      vi ? 'Điểm HCORE' : 'HCORE score',
-      personScore(person.achievements),
-      personScore(recent),
-    ],
+    [vi ? 'Điểm O-Rank' : 'O-Rank score', total, sumPoints(recent)],
   ] as const;
-  const years = Array.from({ length: 5 }, (_, i) => currentYear() - 4 + i);
+  const years = Array.from({ length: 5 }, (_, i) => year - 4 + i);
   const perYear = years.map((y) =>
-    credited
-      .filter((a) => a.year === y)
-      .reduce((sum, a) => sum + achievementPoints(a), 0),
+    sumPoints(credited.filter((a) => a.year === y)),
   );
   const peak = Math.max(1, ...perYear);
-  const level = levelFor(personScore(person.achievements));
+  const level = levelFor(total);
   return (
     <div className="min-w-0">
       <table className="w-full text-sm">
@@ -102,18 +108,23 @@ function Metrics({ person, vi }: { person: Entry; vi: boolean }) {
           ))}
         </div>
         <figcaption className="sr-only">
-          {vi ? 'Điểm HCORE theo năm: ' : 'HCORE points by year: '}
+          {vi ? 'Điểm O-Rank theo năm: ' : 'O-Rank points by year: '}
           {years.map((y, i) => `${y}: ${perYear[i]}`).join(', ')}
         </figcaption>
       </figure>
       <p className="mt-3 text-xs text-white/60">
         {vi ? 'Cấp độ' : 'Level'}{' '}
-        <span className="font-semibold" style={{ color: level.color }}>
+        <span
+          className="font-semibold"
+          style={{
+            color: `color-mix(in srgb, ${level.color} var(--rank-strength, 100%), black)`,
+          }}
+        >
           {vi ? level.nameVi : level.name}
         </span>
         {vi
-          ? '. Điểm tính theo hạng HCORE của cuộc thi nhân với mức giải.'
-          : '. Points weigh the competition HCORE tier by the result.'}
+          ? '. Điểm tính theo hạng O-Rank của cuộc thi nhân với mức giải.'
+          : '. Points weigh the competition O-Rank by the result.'}
       </p>
     </div>
   );
@@ -122,31 +133,41 @@ function Metrics({ person, vi }: { person: Entry; vi: boolean }) {
 export default function People({
   competitionId,
   entrants,
+  viewer,
   vi,
 }: {
   competitionId: string;
   entrants: { handle: string; note: string }[];
+  viewer: Profile;
   vi: boolean;
 }) {
   const people = new Map<string, Entry>();
-  for (const p of peopleByHandle.values()) {
-    const here = creditedResults(p.achievements).find(
-      (a) => a.competitionId === competitionId,
-    );
-    if (here)
+  for (const p of [...peopleByHandle.values(), viewer]) {
+    // A higher manual award can win O-Rank without establishing or hiding a contest link.
+    const here = creditedResults(
+      p.achievements.filter((a) => a.competitionId === competitionId),
+    ).sort((a, b) => b.year - a.year);
+    if (here.length)
       people.set(p.handle, {
         ...p,
-        relation: `${vi ? RESULT_VI[here.result] : here.result} · ${here.year}`,
+        hasResult: true,
+        relation: here
+          .map((a) => `${vi ? RESULT_VI[a.result] : a.result} · ${a.year}`)
+          .join(' • '),
       });
   }
   for (const e of entrants) {
     const p = peopleByHandle.get(e.handle);
     if (p && !people.has(p.handle))
-      people.set(p.handle, { ...p, relation: e.note });
+      people.set(p.handle, { ...p, relation: e.note, hasResult: false });
   }
   const list = [...people.values()];
   const [selected, select] = useState(list[0]?.handle);
   const person = people.get(selected ?? '') ?? list[0];
+  const results = creditedResults(person?.achievements ?? []).sort(
+    (a, b) => achievementPoints(b) - achievementPoints(a),
+  );
+  const rowKeys = achievementRowKeys(results);
 
   return (
     <section id="people" aria-labelledby="people-title" className="cd-section">
@@ -183,7 +204,7 @@ export default function People({
                     <span className="block truncate text-sm font-medium">
                       {p.name}
                     </span>
-                    <span className="block truncate text-xs text-white/65">
+                    <span className="block text-xs text-white/65">
                       {p.relation}
                     </span>
                   </span>
@@ -212,12 +233,18 @@ export default function People({
                 </h3>
                 <p className="mt-1 text-sm text-white/75">{person.headline}</p>
                 <p className="text-sm text-white/60">{person.school}</p>
-                <p className="mt-1 flex items-center gap-1 text-xs text-emerald-300">
-                  <BadgeCheck size={13} aria-hidden="true" />
-                  {vi
-                    ? 'Thành tích có minh chứng đã duyệt'
-                    : 'Results backed by approved proof'}
-                </p>
+                {person.hasResult && (
+                  <p className="mt-1 flex items-center gap-1 text-xs text-emerald-300">
+                    <BadgeCheck
+                      size={13}
+                      className="shrink-0"
+                      aria-hidden="true"
+                    />
+                    {vi
+                      ? 'Có kết quả đã duyệt ở cuộc thi này (demo)'
+                      : 'Has an approved result in this contest (demo)'}
+                  </p>
+                )}
                 <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-white/60">
                   {person.skills.map((s) => (
                     <span key={s}>{s}</span>
@@ -238,67 +265,63 @@ export default function People({
                     </th>
                     <th
                       scope="col"
-                      className="py-2 pl-3 text-right font-medium"
+                      className="py-2 pl-3 text-right font-medium whitespace-nowrap"
                     >
                       {vi ? 'Điểm' : 'Points'}
                     </th>
                     <th
                       scope="col"
-                      className="py-2 pl-3 text-right font-medium"
+                      className="py-2 pl-3 text-right font-medium whitespace-nowrap"
                     >
                       {vi ? 'Năm' : 'Year'}
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {creditedResults(person.achievements)
-                    .sort((a, b) => achievementPoints(b) - achievementPoints(a))
-                    .map((a) => {
-                      const onHustly = a.competitionId
-                        ? byId.get(a.competitionId)
-                        : undefined;
-                      return (
-                        <tr
-                          key={a.title + a.year}
-                          className={`border-b border-white/5 align-top ${a.competitionId === competitionId ? 'bg-sky-300/[.06]' : ''}`}
-                        >
-                          <td className="py-2.5 pr-2">
-                            {onHustly ? (
-                              <Link
-                                to={'/c/' + onHustly.id}
-                                className="text-sky-300 hover:underline"
-                              >
-                                {onHustly.title}
-                              </Link>
-                            ) : (
-                              <span className="text-white/90">{a.title}</span>
-                            )}
-                            <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-white/65">
-                              <TierBadge tier={a.tier} />
-                              {vi ? RESULT_VI[a.result] : a.result}
-                              <span>
-                                {onHustly
-                                  ? vi
-                                    ? 'Có trên Hustly'
-                                    : 'On Hustly'
-                                  : vi
-                                    ? 'Ngoài Hustly'
-                                    : 'Outside Hustly'}
-                              </span>
-                            </span>
-                          </td>
-                          <td className="py-2.5 pl-3 text-right text-sky-300 tabular-nums">
-                            {achievementPoints(a)}
-                          </td>
-                          <td className="py-2.5 pl-3 text-right text-white/60 tabular-nums">
-                            {a.year}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                  {results.map((a, index) => {
+                    const onHustly = a.competitionId
+                      ? byId.get(a.competitionId)
+                      : undefined;
+                    let source = vi ? 'Nhập tay' : 'Manual entry';
+                    if (onHustly) source = vi ? 'Có trên Hustly' : 'On Hustly';
+                    else if (a.competitionId?.trim())
+                      source = vi
+                        ? 'Liên kết không khả dụng'
+                        : 'Link unavailable';
+                    return (
+                      <tr
+                        key={rowKeys[index]}
+                        className={`border-b border-white/5 align-top ${a.competitionId === competitionId ? 'bg-sky-300/[.06]' : ''}`}
+                      >
+                        <td className="py-2.5 pr-2">
+                          {onHustly ? (
+                            <Link
+                              to={'/c/' + onHustly.id}
+                              className="text-sky-300 hover:underline"
+                            >
+                              {onHustly.title}
+                            </Link>
+                          ) : (
+                            <span className="text-white/90">{a.title}</span>
+                          )}
+                          <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-white/65">
+                            <ORankChip rank={achievementRank(a)} vi={vi} />
+                            {vi ? RESULT_VI[a.result] : a.result}
+                            <span>{source}</span>
+                          </span>
+                        </td>
+                        <td className="py-2.5 pl-3 text-right whitespace-nowrap text-sky-300 tabular-nums">
+                          {achievementPoints(a)}
+                        </td>
+                        <td className="py-2.5 pl-3 text-right whitespace-nowrap text-white/60 tabular-nums">
+                          {a.year}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
-              <Metrics person={person} vi={vi} />
+              <Metrics credited={results} vi={vi} />
             </div>
           </article>
         </div>

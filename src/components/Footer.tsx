@@ -26,6 +26,7 @@ export default function Footer() {
             <Link to="/">{t('home')}</Link>
             <Link to="/projects">{t('projects')}</Link>
             <Link to="/leaderboard">{t('people')}</Link>
+            <Link to="/study">{t('study')}</Link>
             <Link to="/your-activities">{t('activities')}</Link>
             <Link to="/about">{t('aboutPage')}</Link>
           </div>
@@ -33,8 +34,8 @@ export default function Footer() {
         <div className="flex flex-wrap justify-between gap-4 border-t border-line pt-7">
           <span>
             {lang === 'vi'
-              ? 'OOPS! · Cuộc thi, hồ sơ và điểm HCORE dùng để minh hoạ'
-              : 'OOPS! · Sample competitions, profiles and HCORE scores'}{' '}
+              ? 'OOPS! · Cuộc thi, hồ sơ và điểm O-Rank dùng để minh hoạ'
+              : 'OOPS! · Sample competitions, profiles and O-Rank scores'}{' '}
             · {fmtDate(SNAPSHOT_DATE)}
           </span>
           <a

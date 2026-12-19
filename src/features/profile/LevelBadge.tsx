@@ -1,4 +1,4 @@
-import { levelFor } from '../../lib/hcore';
+import { levelFor } from '../../lib/orank';
 
 export default function LevelBadge({
   score,
@@ -13,7 +13,7 @@ export default function LevelBadge({
       className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold"
       style={{
         borderColor: l.color + '66',
-        color: l.color,
+        color: `color-mix(in srgb, ${l.color} var(--rank-strength, 100%), black)`,
         background: l.color + '14',
       }}
     >

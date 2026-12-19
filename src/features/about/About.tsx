@@ -60,8 +60,8 @@ export default function About() {
       color: 'text-violet-300',
       title: vi ? 'Thi xong, lưu kết quả ở đâu?' : 'Where do my results go?',
       body: vi
-        ? 'Thêm thành tích vào hồ sơ, thử duyệt minh chứng và xem kết quả đó đóng góp bao nhiêu điểm HCORE.'
-        : 'Add a result to your profile, simulate evidence approval and see how many HCORE points it contributes.',
+        ? 'Thêm thành tích vào hồ sơ, thử duyệt minh chứng và xem kết quả đó đóng góp bao nhiêu điểm O-Rank.'
+        : 'Add a result to your profile, simulate evidence approval and see how many O-Rank points it contributes.',
       to: '/me?tab=achievements',
       action: vi ? 'Mở mục Thành tích' : 'Open achievements',
     },

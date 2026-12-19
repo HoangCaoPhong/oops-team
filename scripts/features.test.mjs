@@ -21,7 +21,7 @@ const { applyFilters, readFilters, searchParams } = await vite.ssrLoadModule(
   '/src/lib/filters.ts',
 );
 const { personScore, achievementPoints } =
-  await vite.ssrLoadModule('/src/lib/hcore.ts');
+  await vite.ssrLoadModule('/src/lib/orank.ts');
 const { rankRows, rankOf } = await vite.ssrLoadModule(
   '/src/features/profile/ranking.ts',
 );
@@ -29,7 +29,7 @@ const { actions, getState } = await vite.ssrLoadModule('/src/lib/store.ts');
 const { profileUrl, emailLink } = await vite.ssrLoadModule(
   '/src/features/profile/contact.ts',
 );
-const { statusAt } = await vite.ssrLoadModule('/src/lib/format.ts');
+const { fmtDate, statusAt } = await vite.ssrLoadModule('/src/lib/format.ts');
 
 // Keep fixture tests reproducible after registration ends.
 beforeEach((t) => {
@@ -91,6 +91,18 @@ test('cards, filters, search and summaries agree on registration after the snaps
 test('each real title finds its own competition first', () => {
   for (const c of competitions) assert.equal(ids(c.title)[0], c.id, c.title);
 });
+test('the same filter selection has one URL regardless of click order', () => {
+  const filters = readFilters(
+    new URLSearchParams('openTo=High+School+Student'),
+  );
+  const type = ['Research / Paper', 'Hackathon'];
+  const link = searchParams('', { ...filters, type });
+  assert.deepEqual(link.getAll('type'), ['Hackathon', 'Research / Paper']);
+  assert.deepEqual(type, ['Research / Paper', 'Hackathon']);
+  assert.equal(link.toString(), searchParams('', readFilters(link)).toString());
+  assert.equal(link.has('q'), false);
+  assert.deepEqual(link.getAll('openTo'), ['High School Student']);
+});
 test('filter links round trip, remove unknown and duplicate values, keep all constraints', () => {
   const f = readFilters(
     new URLSearchParams(
@@ -116,6 +128,14 @@ test('sample listings have distinct source URLs and maintain registration dates'
   assert.equal(byId.get('hir-writing-2026').deadline, null);
   assert.equal(byId.get('if-design-student-award-2027').deadline, '2027-02-01');
   assert.equal(byId.get('blue-ocean-2027').deadline, '2027-02-20');
+});
+test('HACK@HUSTLY separates registration and submission deadlines', () => {
+  const hack = byId.get('hack-at-hustly');
+  assert.equal(hack.deadline, '2026-12-13');
+  assert.equal(fmtDate(hack.deadline), '13/12/2026');
+  const build = hack.rounds.find((round) => round.name === 'Build Phase');
+  assert.match(build.text, /trước 21:00 ngày 19\/12\/2026 \(giờ Việt Nam\)/);
+  assert.doesNotMatch(build.text, /23:59/);
 });
 test('Hanoi calendar dates avoid timezone and remaining-day drift', () => {
   Date.now.mock.mockImplementation(() => Date.parse('2026-12-17T18:00:00Z'));
@@ -163,7 +183,7 @@ test('web endpoint enforces POST and UTF-8 byte limits', async () => {
     200,
   );
 });
-test('HCORE pending and future results never score', () => {
+test('O-Rank pending and future results never score', () => {
   assert.equal(achievementPoints({ ...result, verified: false }), 0);
   assert.equal(
     achievementPoints({ ...result, year: Number(today().slice(0, 4)) + 1 }),
@@ -174,7 +194,7 @@ test('HCORE pending and future results never score', () => {
     30,
   );
 });
-test('HCORE counts only the highest verified award in each competition year', () => {
+test('O-Rank counts only the highest verified award in each competition year', () => {
   const lower = { ...result, result: 'Participant' };
   assert.equal(
     personScore([lower, result, { ...result, title: 'DEMO   Challenge ' }]),
