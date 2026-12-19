@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { serveExpertRequests } from './expert-requests.mjs';
 import { serveOverview } from './overview.mjs';
 import { serveRoadmap } from './roadmap.mjs';
+import { serveTalentSearch } from './talent.mjs';
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -53,6 +54,7 @@ async function handle(req, res, experts) {
     return serveExpertRequests(req, res, experts);
   if (url.pathname === '/api/ai-overview') return serveOverview(req, res);
   if (url.pathname === '/api/personal-roadmap') return serveRoadmap(req, res);
+  if (url.pathname === '/api/talent-search') return serveTalentSearch(req, res);
   if (url.pathname.startsWith('/api/')) {
     res.writeHead(404).end('Not found');
     return;

@@ -10,13 +10,13 @@ Vào `/b2b` từ menu hoặc chân trang. Chọn 3, 6 hoặc 12 tháng để so 
 
 Bản WIP lấy nền điều phối và phiên `6f740ce`. Bản vá Claude `0001-feat-b2b-luu-goi-theo-to-chuc.patch` có đầu thư `ac0e205`. Ghi chú `ghi-chu-ban-va.md` ngày 19/12/2026 nêu nền `6d0712b`. Bản vá áp sạch trên cả hai nền, chỉ thêm [module gói](../src/features/b2b-plans/orgPlans.ts) và [12 kiểm thử](../scripts/b2b-org-plans.test.mjs). Commit local `05f9763` giữ nguyên hai tệp. Không có object gốc `ac0e205` để xác minh trực tiếp quan hệ cha.
 
-| Phần                            | Trạng thái bàn giao                                                                                                                                           |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Trang `/b2b`                    | So sánh dự toán. Nút 3/6/12 tháng chỉ đổi khoảng tính. Trang chưa lưu lựa chọn hay đăng ký gói.                                                               |
-| Mock gói Enterprise             | `business`, 499.000 ₫/tháng hoặc 4.990.000 ₫/năm.                                                                                                             |
-| Mock gói Professional Organizer | `organizer`, 199.000 ₫/tháng hoặc 499.000 ₫/3 tháng.                                                                                                          |
-| Phiên và quyền                  | Lựa chọn luôn có `billing: 'not-charged'`. Không gọi thanh toán, cấp quyền, thay đổi O-Rank hoặc mở API. [Điều kiện giao dịch](b2b-auth.md) vẫn còn hiệu lực. |
-| Tìm/lọc                         | Chờ bàn giao riêng. Chưa thêm trang, bộ lọc, dữ liệu hay API. Khi nhận SHA và base, đối chiếu diff với WIP trước khi ghép thành một thay đổi riêng.           |
+| Phần                            | Trạng thái bàn giao                                                                                                                                                                                                                                 |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Trang `/b2b`                    | So sánh dự toán. Nút 3/6/12 tháng chỉ đổi khoảng tính. Trang chưa lưu lựa chọn hay đăng ký gói.                                                                                                                                                     |
+| Mock gói Enterprise             | `business`, 499.000 ₫/tháng hoặc 4.990.000 ₫/năm.                                                                                                                                                                                                   |
+| Mock gói Professional Organizer | `organizer`, 199.000 ₫/tháng hoặc 499.000 ₫/3 tháng.                                                                                                                                                                                                |
+| Phiên và quyền                  | Lựa chọn luôn có `billing: 'not-charged'`. Không gọi thanh toán, cấp quyền, thay đổi O-Rank hoặc mở API. [Điều kiện giao dịch](b2b-auth.md) vẫn còn hiệu lực.                                                                                       |
+| Tìm/lọc                         | [API tìm ứng viên](talent-search.md) mặc định trả `503` cho POST. Chỉ dùng hồ sơ và phiên giả trong test. Lọc theo tiêu chí người dùng chọn, sắp theo `handle`. Không chấm điểm, xếp hạng hay quyết định tuyển dụng. Chưa nối giao diện Enterprise. |
 
 **Ghi chú ghép trang từ Claude.** Chỉ khi có mã tổ chức ổn định và chủ trang xác định điểm ghép mới dùng `getOrgPlan(browserStorage(), kind, orgId)` để đọc và `chooseOrgPlan` để lưu. Nếu `ok: false`, báo chưa lưu được. Không gọi `clearOrgPlan` khi đăng xuất. Giá là đề xuất. Cần đối chiếu lại kỳ và giá giữa trang dự toán và module trước khi nối.
 
@@ -36,7 +36,7 @@ Ban tổ chức chọn đối tác đã duyệt, cuộc thi, vai trò, kỹ năn
 
 ## Kiểm tra cục bộ
 
-Dùng Node 24 có `DatabaseSync.setAuthorizer` (từ 24.10). Chạy `npm run check`, `node --test --test-concurrency=1 scripts/*.test.mjs` và `npm run test:ui`. Để kiểm riêng sau build, chạy `node --test scripts/b2b-org-plans.test.mjs scripts/b2b-auth.test.mjs scripts/expert-requests.test.mjs` và `node scripts/ui-expert-requests.mjs`.
+Dùng Node 24 có `DatabaseSync.setAuthorizer` (từ 24.10). Chạy `npm run check`, `node --test --test-concurrency=1 scripts/*.test.mjs` và `npm run test:ui`. Để kiểm riêng sau build, chạy `node --test scripts/b2b-org-plans.test.mjs scripts/b2b-auth.test.mjs scripts/expert-requests.test.mjs scripts/talent-search.test.mjs` và `node scripts/ui-expert-requests.mjs`.
 
 [scripts/expert-fixture.mjs](../scripts/expert-fixture.mjs) chỉ cấp dữ liệu giả cho test. Playwright dùng hai ngữ cảnh trình duyệt, chặn nguồn ngoài và ánh xạ đúng origin HTTP loopback sang origin HTTPS giả trong test. API test dùng hai luồng Node và tệp SQLite tạm, kiểm ghi đồng thời, thử lại, lỗi sau UPDATE và khóa cản COMMIT. Kiểm lại dữ liệu lưu sau mỗi ca hết hạn ở ranh giới commit. **Quyền thử nằm trong bộ nhớ, ngoài giao dịch SQLite.** Chưa chứng minh thu hồi nguyên tử hoặc độ bền đa máy.
 

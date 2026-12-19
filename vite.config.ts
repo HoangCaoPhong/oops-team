@@ -21,10 +21,17 @@ function installApi(
         await import('./server/expert-requests.mjs');
       return serveExpertRequests(req, res);
     }
-    if (path !== '/api/ai-overview' && path !== '/api/personal-roadmap')
+    if (
+      path !== '/api/ai-overview' &&
+      path !== '/api/personal-roadmap' &&
+      path !== '/api/talent-search'
+    )
       return next();
     try {
-      if (path === '/api/personal-roadmap') {
+      if (path === '/api/talent-search') {
+        const { serveTalentSearch } = await import('./server/talent.mjs');
+        await serveTalentSearch(req, res);
+      } else if (path === '/api/personal-roadmap') {
         const { serveRoadmap } = await import('./server/roadmap.mjs');
         await serveRoadmap(req, res);
       } else {
