@@ -36,7 +36,7 @@ export default function BusinessLogin() {
     <div className="mx-auto max-w-xl space-y-5 py-9 sm:py-14">
       <Link
         to="/b2b"
-        className="text-sm font-medium text-brand hover:underline"
+        className="inline-flex min-h-10 items-center text-sm font-medium text-brand hover:underline"
       >
         {vi ? '← Xem các gói B2B' : '← View B2B plans'}
       </Link>
@@ -51,6 +51,9 @@ export default function BusinessLogin() {
         </p>
         {plan && kind && (
           <p className="rounded-xl bg-panel-2 p-3 text-sm">
+            <span className="text-white/75">
+              {vi ? 'Gói đã chọn' : 'Selected plan'} ·{' '}
+            </span>
             {planNames[kind]} · {formatVnd(plan.priceVnd, vi)}/
             {billingLabel(plan, vi)}
           </p>
