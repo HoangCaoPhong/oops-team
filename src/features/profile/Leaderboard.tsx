@@ -126,7 +126,10 @@ export default function Leaderboard() {
           </button>
         </div>
       )}
-      <ol className="card divide-y divide-white/10 overflow-hidden">
+      <ol
+        className="card divide-y divide-white/10 overflow-hidden"
+        hidden={!shown.length}
+      >
         {shown.map((r) => {
           const rank = rankOf(rows, r.handle);
           const href = r.isMe ? '/me' : '/u/' + r.handle;
