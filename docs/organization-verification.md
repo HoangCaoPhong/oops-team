@@ -34,8 +34,8 @@ Lỗi: `400` (`invalid_request` khi thiếu hoặc thừa trường, `invalid_ki
 
 Chỉ phần ghép nối phía máy chủ được gọi `createOrgVerificationHandlers({ enabled: true, verify, store, decisions })`. Thiếu một thứ là vẫn đóng.
 
-- `verify(request, signal, bodySha256, { action })`: lớp phiên trả `authenticated`, `authorized`, `originVerified`, `subject`, `organization`, `side`, `expiresAt`. Phải trả được cho tổ chức **chưa** xác minh.
-- `store.atomic(organization, update)`: một bản ghi bền cho mỗi tổ chức; đọc, lấy giờ của kho và ghi trong một giao dịch; bản ghi chưa có thì trả `null`; lỗi thì ném.
+- `verify(request, signal, bodySha256, { action })`: lớp phiên trả `authenticated`, `authorized`, `originVerified`, `subject`, `organization`, `side`, `expiresAt` và `sessionId`. Phải trả được cho tổ chức **chưa** xác minh. Dựng bằng `createMemberVerify({ auth, capability: 'canRequestVerification' })`, cờ duy nhất dùng được trước khi duyệt, xem [phiên và thành viên dùng chung](b2b-access.md).
+- `store.atomic(organization, update, { sessionId, subjectId })`: một bản ghi bền cho mỗi tổ chức; đọc, lấy giờ của kho, đọc ảnh chụp quyền theo khóa phiên và ghi trong một giao dịch; bản ghi chưa có thì trả `null`; lỗi thì ném. Lát này kiểm lại quyền trên ảnh chụp đó trước commit; thu hồi trước commit trả `401` hoặc `403` và không ghi. Kho không đưa ảnh chụp thì `503`.
 - `decisions.get(organization, signal)`: nguồn quyết định do người có thẩm quyền ghi, trả `{ requestId, outcome: "verified" | "rejected", decidedAt }` hoặc `null`. Lát này chỉ đọc, không ghi quyết định.
 
 ## Chưa có, cần chốt trước khi bật

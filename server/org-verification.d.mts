@@ -1,3 +1,5 @@
+import type { AccessSnapshot, SessionKey } from './b2b-auth.mjs';
+
 export const NAME_MAX: 120;
 export const WEBSITE_MAX: 200;
 export const ORGANIZATION_KINDS: readonly [
@@ -27,6 +29,11 @@ export interface VerificationIdentity {
   side: OrganizationSide;
   /** Unix ms. */
   expiresAt: number;
+  /**
+   * Internal session reference (server/b2b-access.mjs), never a credential.
+   * The store reads access for it before commit; without it the API is 503.
+   */
+  sessionId: string;
 }
 
 /** What the store keeps: one request per organization. */
@@ -52,13 +59,19 @@ export interface VerificationStore {
   /**
    * Serializes read, store time and write for one organization in one
    * transaction and returns the committed value. A missing record is null.
+   * In the same transaction, reads the access snapshot for `key` from the
+   * authoritative membership source (null for an unknown session) and keeps
+   * it consistent until commit, so a revocation cannot slip in between.
+   * A throw from `update` must roll back. Without a snapshot the API is 503.
    */
   atomic<T>(
     scope: string,
     update: (
       state: VerificationState | null,
       nowMs: number,
+      access: AccessSnapshot | null,
     ) => { state: VerificationState; value: T },
+    key: SessionKey,
   ): Promise<T>;
 }
 

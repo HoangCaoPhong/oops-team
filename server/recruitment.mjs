@@ -4,7 +4,7 @@
 // and a rate limit. Nothing here sends a message, e-mail or notification:
 // every invitation stays "recorded, not sent" until a delivery slice exists.
 import { createHash, randomUUID } from 'node:crypto';
-import { memberFromAccess } from './b2b-access.mjs';
+import { AccessRefused, transactionGuard } from './b2b-access.mjs';
 
 // Same bound as the invitation form in the Enterprise talent search (PR #32).
 export const MESSAGE_MAX = 500;
@@ -265,37 +265,6 @@ function bounded(start, signal) {
   });
 }
 
-// The session layer's decision, taken again inside the store transaction on
-// the snapshot the store read there, against the store clock. Returns 0, 401
-// or 403; throws when the store did not supply a snapshot at all.
-function recheck(identity, access, now) {
-  if (access === undefined)
-    throw new Error('No transaction-bound access snapshot');
-  const member = memberFromAccess(
-    {
-      sessionId: identity.sessionId,
-      subjectId: identity.subject,
-      expiresAt: identity.expiresAt,
-    },
-    access,
-    'canInviteCandidates',
-    now,
-  );
-  if (member === null) return 401;
-  return member.authorized === true &&
-    member.organization === identity.organization
-    ? 0
-    : 403;
-}
-
-// The store rolled back because access was revoked or ran out in between.
-class Refused extends Error {
-  constructor(status) {
-    super('Access refused in the store transaction');
-    this.status = status;
-  }
-}
-
 // atomic(scope, update, key) must serialize read, store time (Unix ms) and
 // write for that scope in one transaction, return the committed value and
 // throw when the transaction fails. A missing record reads as null. In the
@@ -303,11 +272,9 @@ class Refused extends Error {
 // the authoritative membership source, or null when the session is unknown,
 // and keeps it consistent until commit, so that a revocation is serialized
 // with the write. A throw from update must roll back.
-async function transact(store, scope, identity, transition, signal) {
+async function transact(store, scope, guard, transition, signal) {
   let expected;
   let checked = false;
-  let refusal = 0;
-  const key = { sessionId: identity.sessionId, subjectId: identity.subject };
   let result;
   try {
     result = await bounded(
@@ -318,12 +285,7 @@ async function transact(store, scope, identity, transition, signal) {
             // A retried attempt starts over.
             expected = undefined;
             checked = false;
-            refusal = 0;
-            const status = recheck(identity, access, now);
-            if (status !== 0) {
-              refusal = status;
-              throw new Refused(status);
-            }
+            guard.check(access, now);
             checked = true;
             const current =
               state === null || state === undefined
@@ -333,14 +295,13 @@ async function transact(store, scope, identity, transition, signal) {
             expected = next.value;
             return next;
           },
-          key,
+          guard.key,
         ),
       signal,
     );
   } catch (error) {
     // A store may wrap the error; the decision taken inside still counts.
-    if (refusal !== 0) throw new Refused(refusal);
-    throw error;
+    throw guard.settle(error);
   }
   if (
     !checked ||
@@ -448,11 +409,12 @@ async function respond(request, readBody, contentType, callerSignal, deps) {
     if (refused === 401) return unauthenticated;
     if (refused === 403) return forbidden;
     // Without a session reference the store cannot check access before commit.
-    if (typeof identity.sessionId !== 'string') return unavailable;
+    const guard = transactionGuard(identity, 'canInviteCandidates');
+    if (guard === null) return unavailable;
     const scope = identity.organization;
     if (parsed.action === 'list')
       return outcome(
-        await transact(deps.store, scope, identity, listTransition, signal),
+        await transact(deps.store, scope, guard, listTransition, signal),
       );
 
     const profile = await bounded(
@@ -471,14 +433,14 @@ async function respond(request, readBody, contentType, callerSignal, deps) {
     const value = await transact(
       deps.store,
       scope,
-      identity,
+      guard,
       (state, now) => createTransition(state, now, create, deps.limit),
       signal,
     );
     return outcome(value);
   } catch (error) {
     if (callerSignal.aborted) return interrupted;
-    if (error instanceof Refused)
+    if (error instanceof AccessRefused)
       return error.status === 401 ? unauthenticated : forbidden;
     return unavailable;
   }

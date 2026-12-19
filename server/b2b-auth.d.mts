@@ -13,6 +13,12 @@ type Membership = {
   canSearchTalent?: boolean;
   /** Enterprise recruitment invitations (E4). See server/b2b-access.mjs. */
   canInviteCandidates?: boolean;
+  /** Organizer contest promotions. See server/b2b-access.mjs. */
+  canPromoteContests?: boolean;
+  /** Sponsorship requests, either side. See server/b2b-access.mjs. */
+  canManageSponsorship?: boolean;
+  /** Asking for verification, also before approval. See server/b2b-access.mjs. */
+  canRequestVerification?: boolean;
 };
 
 type Assignment = {

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { POST } from '../api/contest-promotions.mjs';
+import { accessSnapshot } from './access-fixture.mjs';
 import {
   LIST_MAX,
   createPromotionHandlers,
@@ -21,7 +22,8 @@ const organizer = (organization = 'clb-sao-mai', extra = {}) => ({
   side: 'organizer',
   subject: `member-of-${organization}`,
   organization,
-  expiresAt: Date.now() + 60_000,
+  expiresAt: Date.now() + 3_600_000,
+  sessionId: `session-of-${organization}`,
   ...extra,
 });
 let submissions = 0;
@@ -51,21 +53,25 @@ const scope = (organization = 'clb-sao-mai') =>
   `contest-promotions:${organization}`;
 
 // A serializing in-memory store with its own clock, as the contract requires.
+// It reads the access snapshot for the session key in the same serialized
+// step as the record, so `store.access` stands for the membership source.
 function memoryStore() {
   const records = new Map();
   let queue = Promise.resolve();
   const store = {
-    now: 1_800_000_000_000,
+    now: Date.now(),
     calls: 0,
     records,
-    atomic(key, update) {
+    access: () => undefined,
+    atomic(key, update, session) {
       store.calls++;
       const run = queue.then(async () => {
         await new Promise((resolve) => setImmediate(resolve));
         const current = records.has(key)
           ? structuredClone(records.get(key))
           : null;
-        const { state, value } = update(current, store.now);
+        const access = structuredClone(store.access(session, store.now));
+        const { state, value } = update(current, store.now, access);
         records.set(key, structuredClone(state));
         return structuredClone(value);
       });
@@ -83,6 +89,8 @@ function setup({
   const store = memoryStore();
   const seen = { verify: [] };
   const state = { identity };
+  store.access = (session, now) =>
+    accessSnapshot(state.identity, session, now, 'canPromoteContests');
   const { handlePromotionRequest, servePromotions } = createPromotionHandlers({
     enabled: true,
     verify: (req, signal, bodySha256, context) => {
@@ -420,8 +428,9 @@ test('store failures and unreadable records fail closed', async () => {
   );
 
   const unconfirmed = setup();
-  unconfirmed.store.atomic = async (key, update) => {
-    update(null, unconfirmed.store.now);
+  unconfirmed.store.atomic = async (key, update, session) => {
+    const { now } = unconfirmed.store;
+    update(null, now, unconfirmed.store.access(session, now));
     return { kind: 'list', drafts: [], total: 0 };
   };
   assert.equal((await unconfirmed.send(create())).status, 503);
@@ -450,4 +459,41 @@ test('the Node handler answers like the Web handler', async () => {
   assert.equal(res.data.draft.display, 'not-displayed');
   assert.equal(res.data.draft.delivery, 'not-sent');
   assert.equal(store.records.get(scope()).drafts.length, 1);
+});
+
+test('access is checked again inside the store transaction', async () => {
+  // Revoked between the session check and the write: nothing is recorded.
+  const revocations = [
+    [{ membership: { canPromoteContests: false } }, 403],
+    [{ membership: { active: false } }, 403],
+    [{ organization: { verified: false } }, 403],
+    [{ organization: { side: 'enterprise' } }, 403],
+    [{ session: { active: false } }, 401],
+    [{ session: { expiresAt: 0 } }, 401],
+  ];
+  for (const [changes, status] of revocations) {
+    for (const body of [create(), { action: 'list' }]) {
+      const { send, store, state, seen } = setup();
+      store.access = (session, now) =>
+        accessSnapshot(
+          state.identity,
+          session,
+          now,
+          'canPromoteContests',
+          changes,
+        );
+      assert.equal((await send(body)).status, status, JSON.stringify(changes));
+      assert.equal(seen.verify.length, 1);
+      assert.equal(store.records.size, 0);
+    }
+  }
+  // An older store that reads no access snapshot, or a session layer that
+  // gives no session reference, keeps the API closed.
+  const legacy = setup();
+  legacy.store.access = () => undefined;
+  assert.equal((await legacy.send(create())).status, 503);
+  assert.equal(legacy.store.records.size, 0);
+  const bare = setup({ identity: organizer('clb-sao-mai', { sessionId: 7 }) });
+  assert.equal((await bare.send(create())).status, 503);
+  assert.equal(bare.store.calls, 0);
 });
