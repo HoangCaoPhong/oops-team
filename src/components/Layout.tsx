@@ -1,4 +1,10 @@
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import {
+  Link,
+  matchPath,
+  NavLink,
+  Outlet,
+  useLocation,
+} from 'react-router-dom';
 import { FolderPlus, Menu, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Logo from './Logo';
@@ -16,6 +22,9 @@ export default function Layout() {
   const memoryOnly = useMemoryOnly();
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
+  const b2b = Boolean(
+    matchPath('/enterprise', pathname) || matchPath('/organizer', pathname),
+  );
   const menu = useRef<HTMLButtonElement>(null);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -74,15 +83,19 @@ export default function Layout() {
       {lang.toUpperCase()}
     </button>
   );
-  const create = (
+  const create = !b2b && (
     <a
       data-nav-action="create"
+      aria-label={t('createProject')}
+      title={t('createProject')}
       href={HUSTLY_LOGIN_URL}
       rel="noreferrer"
-      className="btn-white inline-flex h-9 items-center justify-center gap-5 pr-7 pl-4 !text-[13px] max-sm:gap-2 max-sm:pr-4 lg:max-xl:gap-2 lg:max-xl:pr-4"
+      className="btn-white inline-flex h-9 items-center justify-center gap-5 pr-7 pl-4 !text-[13px] max-sm:gap-2 max-sm:pr-4 lg:max-xl:gap-2 lg:max-xl:pr-4 lg:max-[75rem]:px-3 max-[26rem]:[@media(height<25rem)]:px-3"
     >
       <FolderPlus size={14} />
-      {t('createProject')}
+      <span className="lg:max-[75rem]:hidden max-[26rem]:[@media(height<25rem)]:hidden">
+        {t('createProject')}
+      </span>
     </a>
   );
   return (
@@ -116,7 +129,7 @@ export default function Layout() {
         <div className="mx-auto flex h-[var(--bar-height,4rem)] max-w-[1440px] items-center justify-between px-3 min-[375px]:px-4 sm:px-6 lg:relative lg:max-xl:px-4">
           <div className="flex items-center gap-1 sm:gap-4 lg:max-xl:gap-2">
             <div onClick={() => setOpen(false)}>
-              <Logo />
+              <Logo textOnly={b2b} />
             </div>
             <ThemePicker
               lang={lang}
@@ -128,7 +141,7 @@ export default function Layout() {
             id="site-nav"
             onClick={() => setOpen(false)}
             aria-label={lang === 'vi' ? 'Điều hướng chính' : 'Main navigation'}
-            className={`absolute top-full left-0 max-h-[calc(100dvh-var(--bar-height,4rem))] w-full grid-cols-1 gap-3 overflow-y-auto scroll-py-1.5 [@media(height<25rem)]:grid-cols-2 [@media(height<25rem)]:gap-y-2 bg-ink px-5 pt-1.5 pb-5 text-sm text-white/70 ${open ? 'grid' : 'hidden'} lg:static lg:flex lg:max-h-none lg:w-auto lg:flex-row lg:gap-2.5 lg:overflow-visible lg:max-xl:text-[13px] xl:gap-5 lg:bg-transparent lg:p-0`}
+            className={`absolute top-full left-0 max-h-[calc(100dvh-var(--bar-height,4rem))] w-full grid-cols-1 gap-3 overflow-y-auto scroll-py-1.5 [@media(height<25rem)]:grid-cols-2 [@media(height<25rem)]:gap-y-2 bg-ink px-5 pt-1.5 pb-5 text-sm text-white/70 ${open ? 'grid' : 'hidden'} lg:static lg:flex lg:max-h-none lg:w-auto lg:flex-row lg:gap-2 lg:overflow-visible lg:max-xl:text-[13px] xl:gap-2.5 min-[86rem]:gap-5 lg:bg-transparent lg:p-0`}
           >
             <Link
               to="/"
@@ -187,6 +200,9 @@ export default function Layout() {
               <NavLink to="/enterprise" className="nav-item">
                 {t('enterprise')}
               </NavLink>
+              <NavLink to="/organizer" className="nav-item">
+                {t('organizers')}
+              </NavLink>
               <div className="flex gap-2 lg:hidden">
                 {create}
                 {langButton}
@@ -198,13 +214,15 @@ export default function Layout() {
               {create}
               {langButton}
             </div>
-            <a
-              className="flex min-h-9 items-center text-sm font-medium hover:underline sm:px-4 sm:whitespace-nowrap lg:max-xl:px-2"
-              href={HUSTLY_LOGIN_URL}
-              rel="noreferrer"
-            >
-              {t('login')}
-            </a>
+            {!b2b && (
+              <a
+                className="flex min-h-9 items-center text-sm font-medium hover:underline sm:px-4 sm:whitespace-nowrap lg:max-xl:px-2"
+                href={HUSTLY_LOGIN_URL}
+                rel="noreferrer"
+              >
+                {t('login')}
+              </a>
+            )}
             <Link
               to="/me"
               onClick={() => setOpen(false)}
@@ -249,9 +267,16 @@ export default function Layout() {
               : 'Browser storage unavailable. Changes in this tab will be lost on reload.'}
           </p>
         )}
+        {b2b && (
+          <p className="mx-auto mt-4 max-w-5xl rounded-xl border border-line bg-panel px-4 py-3 text-sm leading-6 text-white/80">
+            {lang === 'vi'
+              ? 'Enterprise và Organizer có hai phiên mô phỏng độc lập. Rời trang sẽ xóa phiên. Giá chỉ là dự kiến. Không tạo tài khoản, gửi thông tin hay thu tiền.'
+              : 'Enterprise and Organizer use separate demo sessions. Leaving the page clears the session. Prices are estimates. The demo never creates accounts, sends messages or charges you.'}
+          </p>
+        )}
         <Outlet />
       </main>
-      <Footer />
+      <Footer b2b={b2b} />
     </div>
   );
 }

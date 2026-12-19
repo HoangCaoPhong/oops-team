@@ -15,6 +15,11 @@ import Study from './features/study/Study';
 import NotFound from './pages/NotFound';
 
 const Enterprise = lazy(() => import('./features/enterprise/Enterprise'));
+const Organizer = lazy(() =>
+  import('./features/organizer/ProfessionalOrganizer').then((module) => ({
+    default: module.ProfessionalOrganizer,
+  })),
+);
 const StudyCourse = lazy(() => import('./features/study/StudyCourse'));
 const Roadmap = lazy(() => import('./features/roadmap/Roadmap'));
 
@@ -50,6 +55,22 @@ export default function App() {
               }
             >
               <Enterprise />
+            </Suspense>
+          }
+        />
+        <Route
+          path="organizer"
+          element={
+            <Suspense
+              fallback={
+                <p role="status" className="py-8">
+                  {lang === 'vi'
+                    ? 'Đang tải trang ban tổ chức…'
+                    : 'Loading Organizer…'}
+                </p>
+              }
+            >
+              <Organizer />
             </Suspense>
           }
         />

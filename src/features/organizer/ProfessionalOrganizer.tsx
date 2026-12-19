@@ -29,6 +29,15 @@ export function ProfessionalOrganizer() {
   const identity = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
+    const previous = document.title;
+    document.title = 'Professional Organizer · Hustly';
+    title.current?.focus({ preventScroll: true });
+    return () => {
+      document.title = previous;
+    };
+  }, []);
+
+  useEffect(() => {
     if (step === 'ready') identity.current?.focus();
   }, [step]);
 
@@ -44,7 +53,17 @@ export function ProfessionalOrganizer() {
   return (
     <div
       lang="vi"
-      className="mx-auto max-w-5xl space-y-4 px-3 py-4 wrap-anywhere sm:space-y-5 sm:p-5"
+      onFocus={({ target }) => {
+        // Shift+Tab can leave a focused control behind the app's sticky header.
+        if (!target.matches(':focus-visible')) return;
+        const header = document.querySelector('header.sticky');
+        if (!header || getComputedStyle(header).position !== 'sticky') return;
+        const gap =
+          target.getBoundingClientRect().top -
+          header.getBoundingClientRect().bottom;
+        if (gap < 8) window.scrollBy(0, gap - 8);
+      }}
+      className="mx-auto max-w-5xl space-y-4 py-4 wrap-anywhere sm:space-y-5 sm:py-5"
     >
       <div className="profile-cover rounded-2xl p-4 sm:p-8">
         <p className="flex items-center gap-2 text-sm font-semibold text-sky-200">
@@ -63,8 +82,8 @@ export function ProfessionalOrganizer() {
         </p>
       </div>
       <p className="text-sm leading-6 text-muted">
-        Chỉ dùng dữ liệu mẫu. Không tạo tài khoản, thu tiền hay gửi thông tin.
-        Tải lại trang sẽ xóa phiên. Gói trả phí không ảnh hưởng đến O-Rank.
+        Chỉ dùng dữ liệu mẫu. Tải lại trang sẽ xóa phiên. Gói trả phí không ảnh
+        hưởng đến O-Rank.
       </p>
 
       {step === 'choose' ? (
