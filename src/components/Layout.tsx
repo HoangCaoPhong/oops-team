@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 import { FolderPlus, Menu, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Logo from './Logo';
@@ -16,6 +16,11 @@ export default function Layout() {
   const memoryOnly = useMemoryOnly();
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
+  const hub = useMatch('/b2b/*');
+  const enterprise = useMatch('/enterprise');
+  const organizer = useMatch('/organizer');
+  const productDemo = Boolean(enterprise || organizer);
+  const business = Boolean(hub || productDemo);
   const menu = useRef<HTMLButtonElement>(null);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -74,12 +79,12 @@ export default function Layout() {
       {lang.toUpperCase()}
     </button>
   );
-  const create = (
+  const create = !business && (
     <a
       data-nav-action="create"
       href={HUSTLY_LOGIN_URL}
       rel="noreferrer"
-      className="btn-white inline-flex h-9 items-center justify-center gap-5 pr-7 pl-4 !text-[13px] lg:max-xl:gap-2 lg:max-xl:pr-4"
+      className="btn-white inline-flex h-9 items-center justify-center gap-5 pr-7 pl-4 !text-[13px] max-sm:gap-2 max-sm:pr-4 lg:max-xl:gap-2 lg:max-xl:pr-4"
     >
       <FolderPlus size={14} />
       {t('createProject')}
@@ -116,7 +121,7 @@ export default function Layout() {
         <div className="mx-auto flex h-[var(--bar-height,4rem)] max-w-[1440px] items-center justify-between px-3 min-[375px]:px-4 sm:px-6 lg:relative">
           <div className="flex items-center gap-1 sm:gap-4">
             <div onClick={() => setOpen(false)}>
-              <Logo />
+              <Logo local={business} />
             </div>
             <ThemePicker
               lang={lang}
@@ -128,7 +133,7 @@ export default function Layout() {
             id="site-nav"
             onClick={() => setOpen(false)}
             aria-label={lang === 'vi' ? 'Điều hướng chính' : 'Main navigation'}
-            className={`absolute top-full left-0 max-h-[calc(100dvh-var(--bar-height,4rem))] w-full grid-cols-1 gap-3 overflow-y-auto scroll-py-1.5 [@media(height<25rem)]:grid-cols-2 [@media(height<25rem)]:gap-y-2 bg-ink px-5 pt-1.5 pb-5 text-sm text-white/70 ${open ? 'grid' : 'hidden'} lg:static lg:flex lg:max-h-none lg:w-auto lg:flex-row lg:gap-4 lg:overflow-visible xl:gap-8 lg:bg-transparent lg:p-0`}
+            className={`absolute top-full left-0 max-h-[calc(100dvh-var(--bar-height,4rem))] w-full grid-cols-1 gap-3 overflow-y-auto scroll-py-1.5 [@media(height<25rem)]:grid-cols-2 [@media(height<25rem)]:gap-y-2 bg-ink px-5 pt-1.5 pb-5 text-sm text-white/70 ${open ? 'grid' : 'hidden'} lg:static lg:flex lg:max-h-none lg:w-auto lg:flex-row lg:gap-2 lg:overflow-visible lg:max-xl:text-[13px] xl:gap-6 lg:bg-transparent lg:p-0`}
           >
             <Link
               to="/"
@@ -183,9 +188,14 @@ export default function Layout() {
             <NavLink to="/about" className="nav-item">
               {t('aboutPage')}
             </NavLink>
-            <div className="col-span-full flex gap-3 lg:hidden">
-              {create}
-              {langButton}
+            <div className="col-span-full flex flex-col gap-3 [@media(height<25rem)]:flex-row [@media(height<25rem)]:flex-wrap lg:contents">
+              <NavLink to="/b2b" className="nav-item">
+                {t('upgrade')}
+              </NavLink>
+              <div className="flex gap-3 lg:hidden">
+                {create}
+                {langButton}
+              </div>
             </div>
           </nav>
           <div className="flex items-center gap-1 min-[375px]:gap-2">
@@ -193,22 +203,26 @@ export default function Layout() {
               {create}
               {langButton}
             </div>
-            <a
-              className="flex min-h-9 items-center text-sm font-medium hover:underline sm:px-4 sm:whitespace-nowrap"
-              href={HUSTLY_LOGIN_URL}
-              rel="noreferrer"
-            >
-              {t('login')}
-            </a>
-            <Link
-              to="/me"
-              onClick={() => setOpen(false)}
-              aria-label={t('myProfile')}
-              title={t('myProfile')}
-              className="rounded-full"
-            >
-              <Avatar name={meName} size={36} />
-            </Link>
+            {!business && (
+              <a
+                className="flex min-h-9 items-center text-sm font-medium hover:underline sm:px-4 sm:whitespace-nowrap lg:max-xl:px-2"
+                href={HUSTLY_LOGIN_URL}
+                rel="noreferrer"
+              >
+                {t('login')}
+              </a>
+            )}
+            {!business && (
+              <Link
+                to="/me"
+                onClick={() => setOpen(false)}
+                aria-label={t('myProfile')}
+                title={t('myProfile')}
+                className="rounded-full"
+              >
+                <Avatar name={meName} size={36} />
+              </Link>
+            )}
             <button
               ref={menu}
               className="grid size-11 place-items-center lg:hidden"
@@ -234,7 +248,7 @@ export default function Layout() {
         )}
       </header>
       <main className="mx-auto max-w-[1440px] px-4 pb-10 sm:px-6">
-        {memoryOnly && (
+        {memoryOnly && !business && (
           <p
             role="alert"
             className="mt-4 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-100"
@@ -246,7 +260,7 @@ export default function Layout() {
         )}
         <Outlet />
       </main>
-      <Footer />
+      <Footer local={business} compact={productDemo} />
     </div>
   );
 }
