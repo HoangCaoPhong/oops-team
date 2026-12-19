@@ -1010,8 +1010,9 @@ async function enterprise(page, mobile) {
     name: /Vị trí mời Phạm Minh Quang/,
   });
   const cardRole = quang.locator('h2 + p');
-  for (const term of ['developer', 'Node.js', 'web backend']) {
+  for (const term of ['developer', 'Node.js', 'web backend', 'web + backend']) {
     await query.fill(term);
+    assert.equal(await choice.count(), 1);
     assert.equal(await choice.inputValue(), '');
     assert.ok(await invite.isDisabled());
   }
@@ -1027,11 +1028,19 @@ async function enterprise(page, mobile) {
     'old choice must not leak across filters',
   );
 
-  await query.fill('backend');
-  assert.equal(await role.inputValue(), '');
-  assert.equal(await choice.count(), 0);
-  assert.match(await cardRole.innerText(), /Lập trình backend/);
-  assert.doesNotMatch(await cardRole.innerText(), /Lập trình web/);
+  await query.fill('backend nodejs Figma');
+  assert.equal(await main.locator('li').count(), 0);
+  for (const term of [
+    'backend',
+    'backend node js',
+    'Lập trình back-end + NodeJS',
+  ]) {
+    await query.fill(term);
+    assert.equal(await role.inputValue(), '');
+    assert.equal(await choice.count(), 0);
+    assert.match(await cardRole.innerText(), /Lập trình backend/);
+    assert.doesNotMatch(await cardRole.innerText(), /Lập trình web/);
+  }
   await invite.press('Enter');
   const draft = await saved.inputValue();
   assert.match(draft, /Lập trình backend/);

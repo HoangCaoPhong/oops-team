@@ -62,9 +62,13 @@ export function availableCandidates(profiles: Person[]) {
 export const candidates = availableCandidates(people);
 export type Candidate = (typeof candidates)[number];
 
-// Preserve technical names such as C++ and C# when folding Vietnamese accents.
+// Normalize both profiles and queries. A single + separates terms, unlike the ++ in C++.
 function words(value: string): string[] {
-  return fold(value).match(/[\p{L}\p{N}+#]+/gu) ?? [];
+  const normalized = fold(value)
+    .replace(/\bnodejs\b/g, 'node js')
+    .replace(/\bback[\s\p{Pd}]+end\b/gu, 'backend')
+    .replace(/\++/g, (run) => (run === '+' ? ' ' : run));
+  return normalized.match(/[\p{L}\p{N}+#]+/gu) ?? [];
 }
 
 function matchesTerm(tokens: string[], term: string) {
