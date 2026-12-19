@@ -41,6 +41,7 @@ export default function Roadmap() {
   const [step, setStep] = useState(0);
   const [profile, setProfile] = useState(initialProfile);
   const [items, setItems] = useState<Question[]>([]);
+  const [assessmentKey, setAssessmentKey] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [aiCase, setAiCase] = useState<{
     text: string;
@@ -55,6 +56,13 @@ export default function Roadmap() {
   const style = workStyle(profile.work);
   const evidence = detectSkills(profile.cv);
   const role = roleGroup(profile.occupation);
+  const currentAssessmentKey = JSON.stringify([
+    profile.level,
+    style,
+    role,
+    evidence,
+  ]);
+  const canResume = assessmentKey === currentAssessmentKey;
   const commonInput = {
     lang,
     level: profile.level,
@@ -74,6 +82,11 @@ export default function Roadmap() {
     request.current?.abort();
     request.current = null;
     setPending(false);
+  }
+
+  function goBack(target: number) {
+    cancelRequest();
+    setStep(target);
   }
 
   async function getPlan(input: Record<string, unknown>) {
@@ -99,10 +112,15 @@ export default function Roadmap() {
       profile.work.filter(Number.isInteger).length !== 3
     )
       return;
+    if (canResume) {
+      setStep(1);
+      return;
+    }
     const plan = await getPlan({ ...commonInput, phase: 'assessment' });
     if (plan === undefined) return;
     const aiItems = validQuestionSet(plan?.ids);
     setItems(aiItems ?? defaultQuestions(evidence, style, role));
+    setAssessmentKey(currentAssessmentKey);
     setAiCase(
       aiItems &&
         typeof plan?.reflection === 'string' &&
@@ -146,6 +164,7 @@ export default function Roadmap() {
     cancelRequest();
     setProfile(initialProfile);
     setItems([]);
+    setAssessmentKey(null);
     setAnswers({});
     setAiCase(null);
     setReflection('');
@@ -195,7 +214,19 @@ export default function Roadmap() {
           const Icon = index < step ? Check : stepIcons[index];
           return (
             <li key={label} aria-current={index === step ? 'step' : undefined}>
-              <Icon size={16} aria-hidden="true" /> {label}
+              {index < step ? (
+                <button
+                  type="button"
+                  className="roadmap-step"
+                  onClick={() => goBack(index)}
+                >
+                  <Icon size={16} aria-hidden="true" /> {label}
+                </button>
+              ) : (
+                <span className="roadmap-step">
+                  <Icon size={16} aria-hidden="true" /> {label}
+                </span>
+              )}
             </li>
           );
         })}
@@ -212,6 +243,7 @@ export default function Roadmap() {
           }
           start={start}
           busy={pending}
+          canResume={canResume}
           lang={lang}
         />
       )}
@@ -286,7 +318,7 @@ export default function Roadmap() {
             <button
               type="button"
               className="roadmap-secondary"
-              onClick={() => setStep(0)}
+              onClick={() => goBack(0)}
             >
               <ArrowLeft size={16} aria-hidden="true" />{' '}
               {vi ? 'Về hồ sơ' : 'Back to profile'}
@@ -310,6 +342,7 @@ export default function Roadmap() {
           reflection={reflection}
           advice={advice}
           pending={pending}
+          back={() => goBack(1)}
           restart={restart}
           lang={lang}
         />

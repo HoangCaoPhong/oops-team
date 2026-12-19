@@ -9,12 +9,14 @@ export default function RoadmapProfile({
   update,
   start,
   busy,
+  canResume,
   lang,
 }: {
   profile: Profile;
   update: (patch: Partial<Profile>) => void;
   start: (event: FormEvent<HTMLFormElement>) => void;
   busy: boolean;
+  canResume: boolean;
   lang: Lang;
 }) {
   const vi = lang === 'vi';
@@ -204,9 +206,13 @@ export default function RoadmapProfile({
             ? vi
               ? 'Đang chuẩn bị đề…'
               : 'Preparing questions…'
-            : vi
-              ? 'Bắt đầu bài test'
-              : 'Start assessment'}{' '}
+            : canResume
+              ? vi
+                ? 'Tiếp tục bài test'
+                : 'Continue assessment'
+              : vi
+                ? 'Bắt đầu bài test'
+                : 'Start assessment'}{' '}
           <ArrowRight size={17} aria-hidden="true" />
         </button>
         {busy && (
