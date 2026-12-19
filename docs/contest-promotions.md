@@ -30,8 +30,8 @@ Lỗi: `400` (trường lạ, sai kiểu, nội dung không hợp lệ, có thô
 
 Chỉ phần ghép nối phía máy chủ được gọi `createPromotionHandlers({ enabled: true, verify, store, limit })`. Thiếu một thứ là vẫn đóng.
 
-- `verify(request, signal, bodySha256, { action })`: lớp phiên và quyền thành viên trả `authenticated`, `authorized`, `originVerified`, `organizationVerified`, `side`, `subject`, `organization`, `expiresAt`. `authorized` nghĩa là thành viên được quản lý quảng bá và gói của tổ chức có tính năng này. Có thể dựng từ [bộ xác minh phiên](b2b-auth.md) (`side`, `verified`, `subjectId`, `id`, `expiresAt`), nhưng quyền `canCoordinate` của điều phối chuyên gia không mặc nhiên là quyền quảng bá.
-- `store.atomic(scope, update)`: một bản ghi bền cho mỗi tổ chức, `scope` là `contest-promotions:` cộng mã tổ chức. Đọc, lấy giờ của kho và ghi trong một giao dịch. Bản ghi chưa có thì trả `null`, lỗi thì ném.
+- `verify(request, signal, bodySha256, { action })`: lớp phiên và quyền thành viên trả `authenticated`, `authorized`, `originVerified`, `organizationVerified`, `side`, `subject`, `organization`, `expiresAt` và `sessionId`. `authorized` nghĩa là thành viên được quản lý quảng bá và gói của tổ chức có tính năng này. Có thể dựng từ [bộ xác minh phiên](b2b-auth.md) (`side`, `verified`, `subjectId`, `id`, `expiresAt`), nhưng quyền `canCoordinate` của điều phối chuyên gia không mặc nhiên là quyền quảng bá. Dựng bằng `createMemberVerify({ auth, capability: 'canPromoteContests' })`, xem [phiên và thành viên dùng chung](b2b-access.md).
+- `store.atomic(scope, update, { sessionId, subjectId })`: một bản ghi bền cho mỗi tổ chức, `scope` là `contest-promotions:` cộng mã tổ chức; đọc, lấy giờ của kho, đọc ảnh chụp quyền theo khóa phiên và ghi trong một giao dịch; bản ghi chưa có thì trả `null`; lỗi thì ném. Lát này kiểm lại quyền trên ảnh chụp đó trước commit; thu hồi trước commit trả `401` hoặc `403` và không ghi. Kho không đưa ảnh chụp thì `503`.
 - `limit: { max, windowMs }`: giới hạn số bản nháp mỗi tổ chức trong một khoảng thời gian. Không có số mặc định.
 
 ## Chưa có, cần chốt trước khi bật
@@ -42,7 +42,7 @@ Chỉ phần ghép nối phía máy chủ được gọi `createPromotionHandler
 4. Có cho nhắm theo lĩnh vực hay khu vực của cuộc thi không. Nếu có thì dùng dữ liệu nào và cần thí sinh đồng ý ra sao. Hiện không cho nhắm.
 5. Đường link được phép trỏ tới đâu, ví dụ chỉ trang cuộc thi trên Hustly.
 6. Nguồn dữ liệu cuộc thi có chủ sở hữu, để kiểm cuộc thi thuộc ban tổ chức đang gửi.
-7. Lớp phiên và quyền thành viên, xác minh Organizer. Tổ chức bị thu hồi thì bản nháp cũ ra sao (R4). Thu hồi xảy ra giữa lúc kiểm quyền và lúc ghi, như blocker trong [b2b-auth.md](b2b-auth.md).
+7. Lớp phiên và quyền thành viên, xác minh Organizer. Tổ chức bị thu hồi thì bản nháp cũ ra sao (R4). Kiểm lại quyền trong giao dịch đã có; còn cần kho thật giữ ảnh chụp quyền nhất quán đến commit (D3).
 8. Gói nào có quảng bá, gói đã chọn nhưng chưa trả tiền có mở không (R6, G5), và mô hình phí. Hiện không thu tiền.
 9. Kho lưu bền, thời gian giữ và cách xoá bản nháp, con số giới hạn tạo (R7).
 10. Doanh nghiệp có được tạo quảng cáo không (G2). Yêu cầu tài trợ của doanh nghiệp thuộc lát riêng.

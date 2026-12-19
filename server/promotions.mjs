@@ -5,6 +5,7 @@
 // "pending-review", "not-displayed", "not-sent" and "not-charged" until the
 // review, ad label, contestant consent and display slices exist.
 import { createHash, randomUUID } from 'node:crypto';
+import { AccessRefused, transactionGuard } from './b2b-access.mjs';
 
 // Temporary bounds taken from the sponsorship and ads prototype (19/12):
 // headline 70 and body 280 characters. The contest name fits on one line.
@@ -290,25 +291,49 @@ function bounded(start, signal) {
   });
 }
 
-// atomic(scope, update) must serialize read, store time (Unix ms) and write
-// for that scope in one transaction, return the committed value and throw
-// when the transaction fails. A missing record reads as null.
-async function transact(store, scope, transition, signal) {
+// atomic(scope, update, key) must serialize read, store time (Unix ms) and
+// write for that scope in one transaction, return the committed value and
+// throw when the transaction fails. A missing record reads as null. In the
+// same transaction it reads the access snapshot for key (b2b-auth.d.mts)
+// from the authoritative membership source, or null when the session is
+// unknown, and keeps it consistent until commit, so that a revocation is
+// serialized with the write. A throw from update must roll back.
+async function transact(store, scope, guard, transition, signal) {
   let expected;
-  const result = await bounded(
-    () =>
-      store.atomic(scope, (state, now) => {
-        const current =
-          state === null || state === undefined
-            ? emptyState()
-            : checkState(state, now);
-        const next = transition(current, now);
-        expected = next.value;
-        return next;
-      }),
-    signal,
-  );
-  if (expected === undefined || canonical(result) !== canonical(expected))
+  let checked = false;
+  let result;
+  try {
+    result = await bounded(
+      () =>
+        store.atomic(
+          scope,
+          (state, now, access) => {
+            // A retried attempt starts over.
+            expected = undefined;
+            checked = false;
+            guard.check(access, now);
+            checked = true;
+            const current =
+              state === null || state === undefined
+                ? emptyState()
+                : checkState(state, now);
+            const next = transition(current, now);
+            expected = next.value;
+            return next;
+          },
+          guard.key,
+        ),
+      signal,
+    );
+  } catch (error) {
+    // A store may wrap the error; the decision taken inside still counts.
+    throw guard.settle(error);
+  }
+  if (
+    !checked ||
+    expected === undefined ||
+    canonical(result) !== canonical(expected)
+  )
     throw new Error('Promotion commit not confirmed');
   return result;
 }
@@ -405,9 +430,14 @@ async function respond(request, readBody, contentType, callerSignal, deps) {
     const refused = identityStatus(identity);
     if (refused === 401) return reply(401, { error: 'unauthenticated' });
     if (refused === 403) return reply(403, { error: 'forbidden' });
+    // Without a session reference the store cannot check access before commit.
+    const guard = transactionGuard(identity, 'canPromoteContests');
+    if (guard === null) return unavailable;
     const scope = SCOPE_PREFIX + identity.organization;
     if (parsed.action === 'list')
-      return outcome(await transact(deps.store, scope, listTransition, signal));
+      return outcome(
+        await transact(deps.store, scope, guard, listTransition, signal),
+      );
 
     const create = {
       ...parsed,
@@ -417,12 +447,18 @@ async function respond(request, readBody, contentType, callerSignal, deps) {
     const value = await transact(
       deps.store,
       scope,
+      guard,
       (state, now) => createTransition(state, now, create, deps.limit),
       signal,
     );
     return outcome(value);
-  } catch {
-    return callerSignal.aborted ? interrupted : unavailable;
+  } catch (error) {
+    if (callerSignal.aborted) return interrupted;
+    if (error instanceof AccessRefused)
+      return reply(error.status, {
+        error: error.status === 401 ? 'unauthenticated' : 'forbidden',
+      });
+    return unavailable;
   }
 }
 

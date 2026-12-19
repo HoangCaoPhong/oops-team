@@ -1,3 +1,5 @@
+import type { AccessSnapshot, SessionKey } from './b2b-auth.mjs';
+
 export const CONTEST_MAX: 120;
 export const TITLE_MAX: 70;
 export const MESSAGE_MAX: 280;
@@ -18,6 +20,11 @@ export interface PromotionIdentity {
   subject: string;
   organization: string;
   expiresAt: number;
+  /**
+   * Internal session reference (server/b2b-access.mjs), never a credential.
+   * The store reads access for it before commit; without it the API is 503.
+   */
+  sessionId: string;
 }
 
 export interface DraftRecord {
@@ -42,13 +49,19 @@ export interface PromotionStore {
    * Serializes read, store time (Unix ms) and write for one scope in one
    * transaction. Reads a missing record as null and throws on failure. The
    * scope is "contest-promotions:" followed by the organization.
+   * In the same transaction, reads the access snapshot for `key` from the
+   * authoritative membership source (null for an unknown session) and keeps
+   * it consistent until commit, so a revocation cannot slip in between.
+   * A throw from `update` must roll back. Without a snapshot the API is 503.
    */
   atomic<T>(
     scope: string,
     update: (
       state: PromotionState | null,
       nowMs: number,
+      access: AccessSnapshot | null,
     ) => { state: PromotionState; value: T },
+    key: SessionKey,
   ): Promise<T>;
 }
 

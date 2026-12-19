@@ -32,16 +32,16 @@ Lỗi: `400` (trường lạ như số tiền hay tiền tệ, sai kiểu, nội
 
 Chỉ phần ghép nối phía máy chủ được gọi `createSponsorshipHandlers({ enabled: true, verify, directory, store, limit, initiators })`. Thiếu hoặc sai một thứ là vẫn đóng.
 
-- `verify(request, signal, bodySha256, { action })`: lớp phiên và quyền thành viên trả `authenticated`, `authorized`, `originVerified`, `organizationVerified`, `subject`, `organization`, `side` (`enterprise` hoặc `organizer`), `expiresAt`. Lát này không làm lớp phiên.
+- `verify(request, signal, bodySha256, { action })`: lớp phiên và quyền thành viên trả `authenticated`, `authorized`, `originVerified`, `organizationVerified`, `subject`, `organization`, `side` (`enterprise` hoặc `organizer`), `expiresAt` và `sessionId`. Dựng bằng `createMemberVerify({ auth, capability: 'canManageSponsorship' })`, xem [phiên và thành viên dùng chung](b2b-access.md).
 - `directory.organization(id, signal)`: danh bạ tổ chức tin cậy, trả `{ id, side, verified, acceptsSponsorshipRequests, demo? }` hoặc `null`.
 - `directory.competition(id, signal)`: trả `{ id, organizer, demo? }` với `organizer` là **mã tổ chức** Organizer, hoặc `null`. `src/data/competitions.json` hiện chỉ có tên đơn vị tổ chức dạng chữ, chưa nối với mã tổ chức nào.
-- `store.atomic(organization, update)`: một bản ghi bền cho mỗi tổ chức gửi; đọc, lấy giờ của kho và ghi trong một giao dịch; bản ghi chưa có thì trả `null`; lỗi thì ném.
+- `store.atomic(organization, update, { sessionId, subjectId })`: một bản ghi bền cho mỗi tổ chức gửi; đọc, lấy giờ của kho, đọc ảnh chụp quyền theo khóa phiên và ghi trong một giao dịch; bản ghi chưa có thì trả `null`; lỗi thì ném. Lát này kiểm lại quyền trên ảnh chụp đó trước commit; thu hồi trước commit trả `401` hoặc `403` và không ghi. Kho không đưa ảnh chụp thì `503`.
 - `limit: { max, windowMs }`: giới hạn số yêu cầu mỗi tổ chức trong một khoảng thời gian (1 đến 10.000 yêu cầu, 1 giây đến 366 ngày). Không có số mặc định.
 - `initiators`: danh sách bên được khởi tạo, ví dụ `['enterprise']`. Không có giá trị mặc định.
 
 ## Chưa có, cần chốt trước khi bật
 
-1. Lớp phiên và quyền thành viên (đang có worker riêng), gồm trường `side` và ai trong tổ chức được gửi hay xem yêu cầu.
+1. Nhà cung cấp phiên và nguồn thành viên thật (D1, D2 trong [phiên và thành viên dùng chung](b2b-access.md)). Cờ `canManageSponsorship` và trường `side` đã có trong lớp quyền chung.
 2. Kho xác minh tổ chức (E1) để có `organizationVerified` và `verified` của người nhận; tổ chức bị thu hồi thì yêu cầu cũ ra sao (R4).
 3. Danh bạ tin cậy nối mỗi cuộc thi với mã tổ chức Organizer, cùng công tắc nhận yêu cầu tài trợ do chính tổ chức bật. Cuộc thi đã kết thúc còn nhận yêu cầu không.
 4. Bên nào được khởi tạo: doanh nghiệp, Organizer hay cả hai.

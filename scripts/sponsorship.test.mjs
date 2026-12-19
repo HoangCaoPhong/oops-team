@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { POST } from '../api/sponsorship-requests.mjs';
+import { accessSnapshot } from './access-fixture.mjs';
 import {
   createSponsorshipHandlers,
   hasContactDetails,
@@ -54,7 +55,8 @@ const member = (organization = 'org-a', side = 'enterprise', extra = {}) => ({
   subject: `member-of-${organization}`,
   organization,
   side,
-  expiresAt: Date.now() + 60_000,
+  expiresAt: Date.now() + 3_600_000,
+  sessionId: `session-of-${organization}`,
   ...extra,
 });
 const ask = (extra = {}) => ({
@@ -80,21 +82,25 @@ const request = (body, headers = {}) =>
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 
 // A serializing in-memory store with its own clock, as the contract requires.
+// It reads the access snapshot for the session key in the same serialized
+// step as the record, so `store.access` stands for the membership source.
 function memoryStore() {
   const records = new Map();
   let queue = Promise.resolve();
   const store = {
-    now: 1_800_000_000_000,
+    now: Date.now(),
     calls: 0,
     records,
-    atomic(scope, update) {
+    access: () => undefined,
+    atomic(scope, update, session) {
       store.calls++;
       const run = queue.then(async () => {
         await new Promise((resolve) => setImmediate(resolve));
         const current = records.has(scope)
           ? structuredClone(records.get(scope))
           : null;
-        const { state, value } = update(current, store.now);
+        const access = structuredClone(store.access(session, store.now));
+        const { state, value } = update(current, store.now, access);
         records.set(scope, structuredClone(state));
         return structuredClone(value);
       });
@@ -114,6 +120,8 @@ function setup({
   const store = memoryStore();
   const seen = { verify: [], lookups: [] };
   const state = { identity };
+  store.access = (session, now) =>
+    accessSnapshot(state.identity, session, now, 'canManageSponsorship');
   const { handleSponsorshipRequest, serveSponsorship } =
     createSponsorshipHandlers({
       enabled: true,
@@ -515,8 +523,9 @@ test('directory and store failures fail closed', async () => {
   }
 
   const unconfirmed = setup();
-  unconfirmed.store.atomic = async (scope, update) => {
-    update(null, unconfirmed.store.now);
+  unconfirmed.store.atomic = async (scope, update, session) => {
+    const { now } = unconfirmed.store;
+    update(null, now, unconfirmed.store.access(session, now));
     return { kind: 'list', requests: [], total: 0 };
   };
   assert.equal((await unconfirmed.send(ask())).status, 503);
@@ -531,4 +540,44 @@ test('the Node handler answers like the Web handler', async () => {
   assert.equal(res.data.request.delivery, 'not-sent');
   assert.equal(res.data.request.payment, 'none');
   assert.equal(store.records.get('org-a').requests.length, 1);
+});
+
+test('access is checked again inside the store transaction', async () => {
+  // Revoked between the session check and the write: nothing is recorded.
+  const revocations = [
+    [{ membership: { canManageSponsorship: false } }, 403],
+    [{ membership: { active: false } }, 403],
+    [{ organization: { verified: false } }, 403],
+    // The organization's side changed: the identity's side no longer holds.
+    [{ organization: { side: 'organizer' } }, 403],
+    [{ session: { active: false } }, 401],
+    [{ session: { expiresAt: 0 } }, 401],
+  ];
+  for (const [changes, status] of revocations) {
+    for (const body of [ask(), { action: 'list' }]) {
+      const { send, store, state, seen } = setup();
+      store.access = (session, now) =>
+        accessSnapshot(
+          state.identity,
+          session,
+          now,
+          'canManageSponsorship',
+          changes,
+        );
+      assert.equal((await send(body)).status, status, JSON.stringify(changes));
+      assert.equal(seen.verify.length, 1);
+      assert.equal(store.records.size, 0);
+    }
+  }
+  // An older store that reads no access snapshot, or a session layer that
+  // gives no session reference, keeps the API closed.
+  const legacy = setup();
+  legacy.store.access = () => undefined;
+  assert.equal((await legacy.send(ask())).status, 503);
+  assert.equal(legacy.store.records.size, 0);
+  const bare = setup({
+    identity: member('org-a', 'enterprise', { sessionId: undefined }),
+  });
+  assert.equal((await bare.send(ask())).status, 503);
+  assert.equal(bare.store.calls, 0);
 });

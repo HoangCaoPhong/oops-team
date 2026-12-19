@@ -1,6 +1,6 @@
 # B2B · Phiên, thành viên và kho giao dịch dùng chung
 
-**Vẫn đóng.** Tìm ứng viên, lời mời E4 và điều phối chuyên gia đều trả `503` mặc định. Bản này chỉ thêm phần nối không phụ thuộc hạ tầng: một cổng phiên và một nguồn thành viên cho cả ba API, và kiểm quyền E4 ngay trong giao dịch ghi. Mã chưa thêm nhà cung cấp, đăng nhập, credential, biến môi trường hay route; lựa chọn hạ tầng ghi ở mục "Đã chốt".
+**Vẫn đóng.** Mọi API B2B (tìm ứng viên, lời mời E4, quảng bá cuộc thi, tài trợ, xác minh tổ chức, điều phối chuyên gia) đều trả `503` mặc định. Bản này chỉ thêm phần nối không phụ thuộc hạ tầng: một cổng phiên và một nguồn thành viên cho mọi API, và kiểm quyền ngay trong giao dịch ghi. Mã chưa thêm nhà cung cấp, đăng nhập, credential, biến môi trường hay route; lựa chọn hạ tầng ghi ở mục "Đã chốt".
 
 ## Kết quả rà ngày 19/12/2026
 
@@ -14,9 +14,9 @@ Không xem được dự án Vercel: connector cần cấp thêm quyền tài kh
 
 ## Phần nối đã có
 
-1. **Một điểm nối.** [`createMemberVerify({ auth, capability })`](../server/b2b-access.mjs) dựng `verify` cho tìm ứng viên và E4 từ đúng `auth` của điều phối: `origin`, `cookieName`, `verifySession`, `readAccess`. Đọc được cả `Request` của hàm Vercel lẫn `IncomingMessage` của Node, cùng luật cookie và Origin với điều phối. Thiếu hoặc sai cấu hình thì trả `null` và API giữ `503`.
-2. **Cờ riêng cho từng API.** Thành viên cần `canSearchTalent` để tìm và `canInviteCandidates` để mời, đặt đúng `true` trên một tổ chức `enterprise` đã duyệt, còn hoạt động và khớp tổ chức của phiên. `canCoordinate`, vai trò hay gói không tự cấp hai cờ này. Thiếu cờ trả `403`, phiên hỏng trả `401`, nguồn lỗi trả `503`. Không cache, nên thu hồi có hiệu lực từ lần gọi sau.
-3. **Kiểm quyền E4 trong giao dịch.** Kho đọc ảnh chụp quyền trong chính giao dịch ghi. E4 kiểm lại bằng cùng quy tắc, theo giờ của kho. Thu hồi phiên, thành viên, cờ hay duyệt tổ chức trước commit thì rollback và trả `401` hoặc `403`. Kho không đưa ảnh chụp, hoặc `verify` không trả `sessionId`, thì trả `503`.
+1. **Một điểm nối.** [`createMemberVerify({ auth, capability })`](../server/b2b-access.mjs) dựng `verify` cho tìm ứng viên, E4, quảng bá, tài trợ và xác minh từ đúng `auth` của điều phối: `origin`, `cookieName`, `verifySession`, `readAccess`. Đọc được cả `Request` của hàm Vercel lẫn `IncomingMessage` của Node, cùng luật cookie và Origin với điều phối. Thiếu hoặc sai cấu hình thì trả `null` và API giữ `503`.
+2. **Cờ riêng cho từng API.** Mỗi API cần đúng một cờ đặt `true` (bảng cờ ở mục "Đã chốt"), trên tổ chức thuộc phía được phép, đã duyệt (trừ `canRequestVerification`), thành viên còn hoạt động và khớp tổ chức của phiên. Danh tính trả thêm `side` của tổ chức. `canCoordinate`, vai trò hay gói không tự cấp cờ nào. Thiếu cờ trả `403`, phiên hỏng trả `401`, nguồn lỗi trả `503`. Không cache, nên thu hồi có hiệu lực từ lần gọi sau.
+3. **Kiểm quyền trong giao dịch.** Kho của E4, quảng bá, tài trợ và xác minh đọc ảnh chụp quyền trong chính giao dịch ghi; `transactionGuard` kiểm lại bằng cùng quy tắc, theo giờ của kho, kể cả `side` với cờ dùng cho hai phía. Thu hồi phiên, thành viên, cờ hay duyệt tổ chức trước commit thì rollback và trả `401` hoặc `403`. Kho không đưa ảnh chụp, hoặc `verify` không trả `sessionId`, thì trả `503`.
 
 Ghép ở composition root khi đã có nguồn thật (hiện chưa nối vào `api/` hay `server/serve.mjs`):
 
@@ -36,9 +36,9 @@ createRecruitmentHandlers({
 });
 ```
 
-## Hợp đồng kho E4
+## Hợp đồng kho B2B
 
-`store.atomic(organization, update, { sessionId, subjectId })` làm trong một giao dịch: đọc bản ghi của tổ chức, lấy giờ của kho, đọc ảnh chụp quyền theo khóa phiên từ nguồn thành viên có thẩm quyền (`null` khi không có phiên), rồi gọi `update(state, now, access)`. Ảnh chụp phải giữ nhất quán đến commit, ví dụ cùng cơ sở dữ liệu với bảng thành viên và khóa dòng hoặc mức cô lập tuần tự. `update` ném lỗi thì rollback. Khóa phiên chỉ là mã tham chiếu, không phải cookie, và không được lưu vào lời mời.
+Áp cho E4, quảng bá, tài trợ và xác minh. `store.atomic(scope, update, { sessionId, subjectId })` làm trong một giao dịch: đọc bản ghi của phạm vi, lấy giờ của kho, đọc ảnh chụp quyền theo khóa phiên từ nguồn thành viên có thẩm quyền (`null` khi không có phiên), rồi gọi `update(state, now, access)`. Ảnh chụp phải giữ nhất quán đến commit, ví dụ cùng cơ sở dữ liệu với bảng thành viên và khóa dòng hoặc mức cô lập tuần tự. `update` ném lỗi thì rollback. Khóa phiên chỉ là mã tham chiếu, không phải cookie, và không được lưu vào bản ghi.
 
 ## Đã chốt ngày 19/12/2026
 
@@ -64,7 +64,7 @@ Cờ theo vai trò, chỉ khi tổ chức đã duyệt:
 | `canManageSponsorship`   | cả hai, kèm `side`       | owner, admin         | Yêu cầu tài trợ         |
 | `canRequestVerification` | cả hai, kể cả chưa duyệt | owner                | Gửi hồ sơ xác minh      |
 
-`readAccess` suy các cờ này từ vai trò khi đọc ảnh chụp. Hiện mã mới có hai cờ đầu và `canCoordinate`; bốn cờ còn lại, trường `side` trong danh tính và ngoại lệ cho tổ chức chưa duyệt là việc kế tiếp.
+`readAccess` suy các cờ này từ vai trò khi đọc ảnh chụp. `server/b2b-access.mjs` đã có năm cờ không phải điều phối, trường `side` và ngoại lệ cho tổ chức chưa duyệt; `canCoordinate` vẫn do `b2b-auth.mjs` xét.
 
 **Trước khi nhận dữ liệu thật.** Luật Bảo vệ dữ liệu cá nhân có hiệu lực từ 1/1/2026; lưu dữ liệu ở Singapore là chuyển dữ liệu ra nước ngoài. Cần người có chuyên môn pháp lý xác nhận hồ sơ đánh giá tác động hoặc trường hợp được miễn. Chưa có xác nhận thì chỉ dùng tài khoản thử của nhóm. Người làm, không phải agent: tạo cơ sở dữ liệu Neon trong Vercel, tạo OAuth client Google, đặt biến môi trường, nâng gói khi bán.
 
@@ -78,4 +78,4 @@ Cờ theo vai trò, chỉ khi tổ chức đã duyệt:
 
 ## Kiểm thử
 
-`node --test --test-concurrency=1 scripts/b2b-access.test.mjs scripts/recruitment.test.mjs scripts/b2b-auth.test.mjs scripts/talent-search.test.mjs` chạy trên Node thuần, không cần cài gói. Mọi tổ chức, thành viên, phiên và hồ sơ trong test đều là dữ liệu giả.
+`node --test --test-concurrency=1 scripts/b2b-access.test.mjs scripts/recruitment.test.mjs scripts/promotions.test.mjs scripts/sponsorship.test.mjs scripts/org-verification.test.mjs scripts/b2b-auth.test.mjs scripts/talent-search.test.mjs` chạy trên Node thuần, không cần cài gói. Mọi tổ chức, thành viên, phiên và hồ sơ trong test đều là dữ liệu giả.

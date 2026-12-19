@@ -7,9 +7,11 @@ import { test } from 'node:test';
 import { POST as recruitmentPOST } from '../api/recruitment-invitations.mjs';
 import { POST as talentPOST } from '../api/talent-search.mjs';
 import {
+  AccessRefused,
   CAPABILITIES,
   createMemberVerify,
   memberFromAccess,
+  transactionGuard,
 } from '../server/b2b-access.mjs';
 import { createRecruitmentHandlers } from '../server/recruitment.mjs';
 import { createTalentSearchHandlers } from '../server/talent.mjs';
@@ -266,6 +268,9 @@ test('without a complete session configuration nothing opens', async () => {
   assert.deepEqual(Object.keys(CAPABILITIES), [
     'canSearchTalent',
     'canInviteCandidates',
+    'canPromoteContests',
+    'canManageSponsorship',
+    'canRequestVerification',
   ]);
   // The shipped entry points take no session configuration and stay closed.
   for (const [POST, path] of [
@@ -290,6 +295,7 @@ test('one session cookie on a same-origin POST, for Web and Node requests', asyn
     organizationVerified: true,
     subject: 'user-lan',
     organization: 'org-orbit',
+    side: 'enterprise',
     sessionId: 'sess-lan',
   };
   for (const request of [
@@ -463,6 +469,8 @@ test('the access decision itself', () => {
       sessionId: 'sess-lan',
       subject: 'user-lan',
       organization: 'org-orbit',
+      side: 'enterprise',
+      verified: true,
       expiresAt: now + 1_000,
       authorized: true,
     },
@@ -521,10 +529,176 @@ test('the access decision itself', () => {
     );
     assert.equal(member.authorized, false, JSON.stringify(changes));
     assert.equal(member.organization, '');
+    assert.equal(member.side, '');
   }
   // Searching needs its own flag.
   assert.equal(
     memberFromAccess(binding, access(), 'canSearchTalent', now).authorized,
     false,
+  );
+});
+
+// A copy of `value` without `key`.
+const without = (value, key) =>
+  Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
+
+// One organization of each side, with every flag, for the newer slices.
+function sides(now) {
+  const snapshot = (side, verified, flags) => ({
+    session: {
+      sessionId: 'sess-x',
+      subjectId: 'user-x',
+      organizationId: 'org-x',
+      active: true,
+      expiresAt: now + HOUR,
+    },
+    organization: { id: 'org-x', side, verified },
+    membership: {
+      organizationId: 'org-x',
+      subjectId: 'user-x',
+      active: true,
+      canCoordinate: false,
+      ...flags,
+    },
+    partners: [],
+  });
+  const all = {
+    canSearchTalent: true,
+    canInviteCandidates: true,
+    canPromoteContests: true,
+    canManageSponsorship: true,
+    canRequestVerification: true,
+  };
+  return { snapshot, all };
+}
+
+test('promotions, sponsorship and verification have their own flags', () => {
+  const now = Date.now();
+  const binding = {
+    sessionId: 'sess-x',
+    subjectId: 'user-x',
+    expiresAt: now + HOUR,
+  };
+  const { snapshot, all } = sides(now);
+  const decide = (side, verified, capability, flags = all) =>
+    memberFromAccess(binding, snapshot(side, verified, flags), capability, now);
+
+  // Promotions: approved organizers only.
+  assert.equal(
+    decide('organizer', true, 'canPromoteContests').side,
+    'organizer',
+  );
+  assert.equal(
+    decide('organizer', true, 'canPromoteContests').authorized,
+    true,
+  );
+  assert.equal(
+    decide('enterprise', true, 'canPromoteContests').authorized,
+    false,
+  );
+  assert.equal(
+    decide('organizer', false, 'canPromoteContests').authorized,
+    false,
+  );
+  // Sponsorship: approved organizations of either side, with their side.
+  for (const side of ['organizer', 'enterprise']) {
+    const member = decide(side, true, 'canManageSponsorship');
+    assert.equal(member.authorized, true);
+    assert.equal(member.side, side);
+    assert.equal(decide(side, false, 'canManageSponsorship').authorized, false);
+  }
+  // Verification: the one flag that works before approval.
+  const pending = decide('enterprise', false, 'canRequestVerification');
+  assert.equal(pending.authorized, true);
+  assert.equal(pending.verified, false);
+  assert.equal(
+    decide('organizer', true, 'canRequestVerification').verified,
+    true,
+  );
+  // No flag, no access, whatever the other flags say.
+  for (const capability of Object.keys(CAPABILITIES)) {
+    const others = without(all, capability);
+    for (const side of ['organizer', 'enterprise'])
+      assert.equal(
+        decide(side, true, capability, others).authorized,
+        false,
+        capability,
+      );
+  }
+  assert.equal(
+    decide('sponsor', true, 'canManageSponsorship').authorized,
+    false,
+  );
+});
+
+test('the transaction guard re-decides access inside the store', () => {
+  const now = Date.now();
+  const { snapshot, all } = sides(now);
+  const identity = {
+    sessionId: 'sess-x',
+    subject: 'user-x',
+    organization: 'org-x',
+    side: 'organizer',
+    expiresAt: now + HOUR,
+  };
+  assert.throws(() => transactionGuard(identity, 'canCoordinate'), TypeError);
+  for (const broken of [{}, { sessionId: 'sess-x' }, { subject: 'user-x' }])
+    assert.equal(transactionGuard(broken, 'canPromoteContests'), null);
+
+  const guard = transactionGuard(identity, 'canPromoteContests');
+  assert.deepEqual(guard.key, { sessionId: 'sess-x', subjectId: 'user-x' });
+  guard.check(snapshot('organizer', true, all), now);
+  const failure = new Error('database down');
+  assert.equal(guard.settle(failure), failure);
+
+  // No snapshot at all: a store fault (503), not a refusal.
+  assert.throws(
+    () => guard.check(undefined, now),
+    (error) => !(error instanceof AccessRefused),
+  );
+  assert.equal(guard.settle(failure), failure);
+
+  const refusals = [
+    [null, 401],
+    [snapshot('organizer', true, { ...all, canPromoteContests: false }), 403],
+    [snapshot('organizer', false, all), 403],
+    [snapshot('enterprise', true, all), 403],
+  ];
+  for (const [access, status] of refusals) {
+    assert.throws(
+      () => guard.check(access, now),
+      (error) => error instanceof AccessRefused && error.status === status,
+    );
+    const settled = guard.settle(new Error('wrapped by the store'));
+    assert.ok(settled instanceof AccessRefused);
+    assert.equal(settled.status, status);
+  }
+  // Expired by the store clock.
+  assert.throws(
+    () => guard.check(snapshot('organizer', true, all), now + 2 * HOUR),
+    (error) => error.status === 401,
+  );
+  // A later attempt that passes clears the earlier refusal.
+  guard.check(snapshot('organizer', true, all), now);
+  assert.equal(guard.settle(failure), failure);
+
+  // Two-sided flags must match the identity's side; one-sided flags need none.
+  const sponsor = transactionGuard(identity, 'canManageSponsorship');
+  assert.throws(
+    () => sponsor.check(snapshot('enterprise', true, all), now),
+    (error) => error.status === 403,
+  );
+  const noSide = without(identity, 'side');
+  assert.throws(
+    () =>
+      transactionGuard(noSide, 'canManageSponsorship').check(
+        snapshot('organizer', true, all),
+        now,
+      ),
+    (error) => error.status === 403,
+  );
+  transactionGuard(noSide, 'canPromoteContests').check(
+    snapshot('organizer', true, all),
+    now,
   );
 });

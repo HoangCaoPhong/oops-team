@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 
 import { POST } from '../api/organization-verification.mjs';
+import { accessSnapshot } from './access-fixture.mjs';
 import {
   createOrgVerificationHandlers,
   handleOrgVerificationRequest,
@@ -35,7 +36,8 @@ const member = (organization, overrides = {}) => ({
   subject: `member-of-${organization}`,
   organization,
   side: 'organizer',
-  expiresAt: Date.now() + 60_000,
+  expiresAt: Date.now() + 3_600_000,
+  sessionId: `session-of-${organization}`,
   ...overrides,
 });
 
@@ -57,19 +59,24 @@ async function call(handle, payload, init) {
   };
 }
 
-// Serializes every update like a transaction and keeps copies only.
+// Serializes every update like a transaction and keeps copies only. It reads
+// the access snapshot for the session key in the same serialized step as the
+// record, so `store.access` stands for the membership source.
 function memoryStore(now = () => Date.now()) {
   let queue = Promise.resolve();
   const store = {
     records: new Map(),
     writes: 0,
     now,
-    atomic(scope, update) {
+    access: () => undefined,
+    atomic(scope, update, session) {
       const run = queue.then(() => {
         const current = store.records.has(scope)
           ? structuredClone(store.records.get(scope))
           : null;
-        const { state, value } = update(current, store.now());
+        const at = store.now();
+        const access = structuredClone(store.access(session, at));
+        const { state, value } = update(current, at, access);
         store.records.set(scope, structuredClone(state));
         store.writes += 1;
         return structuredClone(value);
@@ -102,6 +109,11 @@ function decisionSource(entries = {}) {
 function setup({ identity = member('org-a'), entries = {}, now } = {}) {
   const state = { identity, seen: [] };
   const store = memoryStore(now);
+  // Identities given as functions never reach the store in these tests.
+  store.access = (session, at) =>
+    typeof state.identity === 'function'
+      ? null
+      : accessSnapshot(state.identity, session, at, 'canRequestVerification');
   const decisions = decisionSource(entries);
   const handlers = createOrgVerificationHandlers({
     enabled: true,
@@ -452,8 +464,8 @@ test('store, session and decision failures answer 503 without detail', async () 
   {
     const { handle, store } = setup();
     const atomic = store.atomic;
-    store.atomic = async (scope, update) => {
-      await atomic(scope, update);
+    store.atomic = async (...args) => {
+      await atomic(...args);
       return { kind: 'created', request: null };
     };
     await unavailable(handle, submit());
@@ -509,4 +521,49 @@ test('the Node handler answers like the web handler', async () => {
   await serve(get.req, get.res);
   assert.equal(get.res.status, 405);
   assert.equal(get.res.headers.allow, 'POST');
+});
+
+test('access is checked again inside the store transaction', async () => {
+  // Asking works before approval: the flag, not verification, decides.
+  {
+    const { handle, store } = setup();
+    assert.equal((await call(handle, submit())).status, 201);
+    assert.equal(store.records.size, 1);
+  }
+  // Revoked between the session check and the write: nothing is recorded.
+  const revocations = [
+    [{ membership: { canRequestVerification: false } }, 403],
+    [{ membership: { active: false } }, 403],
+    // The organization's side changed: the identity's side no longer holds.
+    [{ organization: { side: 'enterprise' } }, 403],
+    [{ session: { organizationId: 'org-b' } }, 403],
+    [{ session: { active: false } }, 401],
+    [{ session: { expiresAt: 0 } }, 401],
+  ];
+  for (const [changes, expected] of revocations) {
+    for (const payload of [submit(), status]) {
+      const { handle, store, state } = setup();
+      store.access = (session, at) =>
+        accessSnapshot(
+          state.identity,
+          session,
+          at,
+          'canRequestVerification',
+          changes,
+        );
+      const result = await call(handle, payload);
+      assert.equal(result.status, expected, JSON.stringify(changes));
+      assert.equal(store.records.size, 0);
+      assert.equal(state.seen.length, 1);
+    }
+  }
+  // An older store that reads no access snapshot, or a session layer that
+  // gives no session reference, keeps the API closed.
+  const legacy = setup();
+  legacy.store.access = () => undefined;
+  assert.equal((await call(legacy.handle, submit())).status, 503);
+  assert.equal(legacy.store.records.size, 0);
+  const bare = setup({ identity: member('org-a', { sessionId: null }) });
+  assert.equal((await call(bare.handle, submit())).status, 503);
+  assert.equal(bare.store.writes, 0);
 });
