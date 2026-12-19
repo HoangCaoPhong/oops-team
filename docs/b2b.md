@@ -35,7 +35,7 @@ Mock lưu theo cặp loại và mã tổ chức trong `localStorage` tại `hust
 
 `POST /api/recruitment-invitations` mặc định trả `503 not_enabled` và `Cache-Control: no-store` cho cả tạo và xem. [Hợp đồng E4](recruitment-invitations.md) chỉ cho phép ghi nhận và liệt kê lời mời của chính tổ chức. Trạng thái luôn là `recorded`, `delivery: "not-sent"`. Không gửi tin, chấm điểm, chọn ứng viên hay quyết định tuyển dụng.
 
-**Dữ liệu giả.** Chỉ kiểm thử mới truyền phiên, hồ sơ, kho trong bộ nhớ và hạn mức giả vào E4. Trang Enterprise chưa nối API. Lựa chọn gói trong trình duyệt không cấp quyền. Bộ xác minh phiên của luồng điều phối chưa được nối với E4.
+**Dữ liệu giả.** Chỉ kiểm thử mới truyền phiên, hồ sơ, kho trong bộ nhớ và hạn mức giả vào E4. Trang Enterprise chưa nối API. Lựa chọn gói trong trình duyệt không cấp quyền. E4 và tìm ứng viên dựng `verify` từ cùng cổng phiên với điều phối qua [phiên và thành viên dùng chung](b2b-access.md), nhưng chưa có nguồn thật nên vẫn đóng.
 
 **Quy tắc chặt tạm thời, chờ nhóm chốt.** Mỗi tổ chức chỉ có một lời mời cho mỗi ứng viên. Thử lại cùng nội dung trả bản cũ, đổi nội dung trả `409`. Chưa mở mời lại sau từ chối. Bộ lọc chặn các mẫu email và số điện thoại nhận diện được. Tổ chức chưa xác minh hoặc bị thu hồi không được tạo hoặc xem lời mời cũ.
 
