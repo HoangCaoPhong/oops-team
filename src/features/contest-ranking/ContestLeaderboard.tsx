@@ -265,11 +265,20 @@ export default function ContestLeaderboard() {
           ))}
         </ol>
       ) : (
-        <p className="card p-5 text-white/75">
-          {vi
-            ? 'Không tìm thấy mùa thi phù hợp.'
-            : 'No matching competition seasons.'}
-        </p>
+        <div className="card space-y-3 p-6 text-center">
+          <p className="text-white/75">
+            {vi
+              ? 'Không tìm thấy mùa thi phù hợp.'
+              : 'No matching competition seasons.'}
+          </p>
+          <button
+            type="button"
+            className="btn-ghost min-h-11 px-4"
+            onClick={() => update('q', '')}
+          >
+            {vi ? 'Xóa tìm kiếm' : 'Clear search'}
+          </button>
+        </div>
       )}
 
       <details className="card px-4 text-sm">

@@ -203,11 +203,22 @@
   font-size: 0.83rem;
 }
 
-.study-filters button:hover,
-.study-filters button[aria-pressed='true'] {
+.study-filters button:hover {
   background: #292037;
   color: #f2e8ff;
   border-color: #806ba1;
+}
+
+/* Fill the active filter so it no longer looks like a hovered one. */
+.study-filters button[aria-pressed='true'] {
+  background: #dac6ff;
+  color: #1a1027;
+  border-color: #dac6ff;
+}
+
+.study-filters button[aria-pressed='true']:hover {
+  background: #ebe0ff;
+  border-color: #ebe0ff;
 }
 
 .study-count {
@@ -361,6 +372,22 @@
   color: #b5edca;
 }
 
+.study-card-meter {
+  display: block;
+  height: 4px;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--study-border);
+}
+
+.study-card-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #b5edca;
+}
+
 .study-mentor {
   margin-top: 24px;
   padding: 20px;
@@ -466,6 +493,20 @@
   color: #91e7b6;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .study-card {
+    transition: border-color 160ms ease;
+  }
+
+  .study-card-arrow {
+    transition: transform 160ms ease;
+  }
+
+  .study-card:is(:hover, :focus-within) .study-card-arrow {
+    transform: translateX(3px);
+  }
+}
+
 @media (max-width: 850px) {
   .study-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -542,9 +583,14 @@
   cursor: pointer;
 }
 
-.study-quiz-choice:hover,
+.study-quiz-choice:hover {
+  border-color: var(--study-border);
+  background: #1d1a26;
+}
+
+/* A chosen answer stays brighter than the one under the pointer. */
 .study-quiz-choice:has(input:checked) {
-  border-color: #635574;
+  border-color: #806ba1;
   background: #292037;
 }
 

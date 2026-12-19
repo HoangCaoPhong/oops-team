@@ -130,11 +130,23 @@
   flex-shrink: 0;
 }
 
-.roadmap-steps [aria-current] .roadmap-step,
-button.roadmap-step:hover {
+.roadmap-steps [aria-current] .roadmap-step {
   color: var(--roadmap-text);
   border-color: var(--roadmap-selected-border);
   background: var(--roadmap-selected);
+}
+
+/* Finished steps read as done and stay distinct from the current one. */
+button.roadmap-step {
+  color: var(--roadmap-text);
+}
+
+button.roadmap-step svg {
+  color: var(--roadmap-fill);
+}
+
+button.roadmap-step:hover {
+  border-color: var(--roadmap-selected-border);
 }
 
 .roadmap-step-heading {
@@ -227,7 +239,12 @@ button.roadmap-step:hover {
   overflow-wrap: anywhere;
 }
 
-.roadmap-option:hover,
+.roadmap-option:hover {
+  background: var(--roadmap-surface);
+  border-color: var(--roadmap-border);
+}
+
+/* A chosen answer stays brighter than the one under the pointer. */
 .roadmap-option:has(input:checked) {
   background: var(--roadmap-selected);
   border-color: var(--roadmap-selected-border);
