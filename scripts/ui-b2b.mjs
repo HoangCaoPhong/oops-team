@@ -87,7 +87,8 @@ async function check(width, theme) {
   }
 
   async function navigate(path) {
-    const link = nav.locator(`a[href="${path}"]`);
+    const upgrade = nav.locator('a[href="/b2b"]');
+    assert.equal(await upgrade.textContent(), 'Nâng cấp');
     if (width < 1024) {
       await menu.press('Enter');
       await nav.waitFor();
@@ -97,19 +98,25 @@ async function check(width, theme) {
       await press('Enter');
       await nav.waitFor();
       const count = await nav.locator('a').count();
-      for (let i = 0; i < count && !(await focused(link)); i++) {
+      for (let i = 0; i < count && !(await focused(upgrade)); i++) {
         await press('Tab');
       }
-      assert(await focused(link), 'Tab reaches ' + path);
-      if (path === '/organizer') await inspect('menu');
+      assert(await focused(upgrade), 'Tab reaches Nâng cấp');
+      await inspect('menu');
       await press('Enter');
       await nav.waitFor({ state: 'hidden' });
     } else {
-      await link.press('Enter');
+      await upgrade.press('Enter');
     }
+    await page.waitForURL('/b2b');
+    assert.equal(await upgrade.getAttribute('aria-current'), 'page');
+    assert.equal(
+      await nav.locator('a[href="/enterprise"], a[href="/organizer"]').count(),
+      0,
+    );
+    await main.locator(`a[href="${path}"]`).press('Enter');
     await page.waitForURL(path);
     await main.locator('h1:focus').waitFor();
-    assert.equal(await link.getAttribute('aria-current'), 'page');
   }
 
   async function verify(login, wrong, correct, badge) {
@@ -177,6 +184,8 @@ async function check(width, theme) {
   assert(
     await main.getByRole('radio', { name: /499\.000đ\/tháng/ }).isChecked(),
   );
+  await page.goBack();
+  await page.waitForURL('/b2b');
   await page.goBack();
   await organizer.waitFor();
   assert(

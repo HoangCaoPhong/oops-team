@@ -192,16 +192,6 @@ export default function Layout() {
               <NavLink to="/b2b" className="nav-item">
                 {t('upgrade')}
               </NavLink>
-              {business && (
-                <>
-                  <NavLink to="/enterprise" className="nav-item">
-                    {t('enterprise')}
-                  </NavLink>
-                  <NavLink to="/organizer" className="nav-item">
-                    {t('organizers')}
-                  </NavLink>
-                </>
-              )}
               <div className="flex gap-3 lg:hidden">
                 {create}
                 {langButton}
