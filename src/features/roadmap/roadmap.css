@@ -82,20 +82,13 @@
   font-weight: 700;
   line-height: 1.13;
   letter-spacing: -0.035em;
-  margin-block: 6px 9px;
+  margin-bottom: 9px;
   text-wrap: balance;
 }
 
 .roadmap-hero p {
   color: var(--roadmap-muted);
   line-height: 1.5;
-}
-
-.roadmap-hero p:first-child {
-  color: var(--roadmap-accent);
-  font-size: 0.82rem;
-  font-weight: 700;
-  letter-spacing: 0.025em;
 }
 
 .roadmap-emblem {

@@ -177,11 +177,6 @@ export default function Roadmap() {
           <Compass size={28} aria-hidden="true" />
         </span>
         <div>
-          <p>
-            {vi
-              ? 'Khoa học dữ liệu · Chuẩn Intern'
-              : 'Data Science · Intern baseline'}
-          </p>
           <h1>
             {vi
               ? 'Bài test lộ trình cá nhân hóa'
