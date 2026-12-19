@@ -188,8 +188,9 @@ test('overview rejects malformed queries, unknown IDs, duplicates and impossible
 test('web endpoint enforces POST and UTF-8 byte limits', async () => {
   const url = 'http://localhost/api/ai-overview';
   assert.equal((await handleOverviewRequest(new Request(url))).status, 405);
+  const headers = { 'content-type': 'application/json' };
   const response = (body) =>
-    handleOverviewRequest(new Request(url, { method: 'POST', body }));
+    handleOverviewRequest(new Request(url, { method: 'POST', headers, body }));
   assert.equal((await response('{')).status, 400);
   assert.equal(
     (await response(JSON.stringify({ query: 'á'.repeat(2000) }))).status,

@@ -260,9 +260,8 @@ async function readOverview(request, readBody, contentType, binding, signal) {
   const method = request.method;
   if (method !== 'POST') return { status: 405, json: { error: 'POST only' } };
   if (
-    gateway &&
-    (typeof contentType !== 'string' ||
-      !/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(contentType.trim()))
+    typeof contentType !== 'string' ||
+    !/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(contentType.trim())
   )
     return { status: 415, json: { error: 'Expected JSON' } };
   const readSignal = AbortSignal.any([signal, AbortSignal.timeout(5_000)]);
@@ -287,13 +286,11 @@ async function readOverview(request, readBody, contentType, binding, signal) {
   if (readSignal.aborted)
     return { status: 408, json: { error: 'Request interrupted' } };
   if (
-    gateway &&
-    ((typeof body?.related !== 'undefined' &&
-      typeof body.related !== 'boolean') ||
-      !body ||
-      Object.keys(body).some(
-        (k) => !['query', 'ids', 'total', 'lang', 'related'].includes(k),
-      ))
+    !body ||
+    (body.related !== undefined && typeof body.related !== 'boolean') ||
+    Object.keys(body).some(
+      (k) => !['query', 'ids', 'total', 'lang', 'related'].includes(k),
+    )
   )
     return { status: 400, json: { error: 'Invalid overview payload' } };
   return timedOverview(body, gateway, request, signal, hash?.digest('hex'));

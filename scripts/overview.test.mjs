@@ -204,6 +204,7 @@ test('web handler accepts split UTF-8, rejects invalid bytes and never caches th
     handleOverviewRequest(
       new Request('http://localhost/api/ai-overview', {
         method: 'POST',
+        headers: { 'content-type': 'application/json' },
         duplex: 'half',
         body: new ReadableStream({
           start(controller) {

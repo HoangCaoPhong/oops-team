@@ -25,11 +25,11 @@ const spoof = {
 };
 const body = input('thử nghiệm');
 const json = JSON.stringify(body);
-const direct = () =>
+const direct = (payload = json, headers = spoof) =>
   new Request('https://origin.invalid/api/ai-overview', {
     method: 'POST',
-    body: json,
-    headers: spoof,
+    body: payload,
+    headers,
   });
 const decode = async (promise) => (await promise).json();
 
@@ -61,7 +61,7 @@ beforeEach((t) => {
 test('default Web, Node and standalone entries cannot be enabled by headers, extra arguments or provider selection', async () => {
   const store = fakeStore();
   const config = { enabled: true, store, verify: () => principal('alice') };
-  // Without a free Gemini key, the default entries have no demo limits.
+  // The public demo requires both explicit selection and a configured key.
   delete process.env.GEMINI_API_KEY;
   for (const provider of ['gemini', 'openai']) {
     process.env.AI_PROVIDER = provider;
@@ -296,6 +296,39 @@ test('a provider adapter can classify an exhausted 429 without exposing private 
   );
   assert.equal(fetch.mock.callCount(), 0);
 });
+
+for (const mode of ['key only', 'no key', 'rules', 'gemini']) {
+  test(`public Summary validates Web and Node requests with ${mode}`, async () => {
+    if (mode === 'key only') delete process.env.AI_PROVIDER;
+    if (mode === 'no key') delete process.env.GEMINI_API_KEY;
+    if (mode === 'rules') process.env.AI_PROVIDER = 'rules';
+    const type = 'application/json';
+    for (const [contentType, payload, status] of [
+      [undefined, body, 415],
+      ['text/plain', body, 415],
+      ['application/jsonp', body, 415],
+      [type, { ...body, related: 'true' }, 400],
+      [type, { ...body, related: null }, 400],
+      [type, { ...body, provider: 'gemini' }, 400],
+      [type, { ...body, profile: {} }, 400],
+      [type + '; charset=UTF-8', { ...body, ids: [], related: false }, 200],
+    ]) {
+      const headers = contentType ? { 'content-type': contentType } : {};
+      const raw = Buffer.from(JSON.stringify(payload));
+      const web = await POST(direct(raw, headers));
+      const { req, res } = nodePair(raw);
+      req.headers = headers;
+      await serveOverview(req, res);
+      assert.equal(web.status, status);
+      assert.equal(res.status, status);
+      if (status === 200) {
+        assert.equal((await web.json()).source, 'mock');
+        assert.equal(res.data.source, 'mock');
+      }
+    }
+    assert.equal(fetch.mock.callCount(), 0);
+  });
+}
 
 test('only valid bounded JSON can reach auth, store or provider', async () => {
   const store = fakeStore();

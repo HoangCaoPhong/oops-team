@@ -199,6 +199,7 @@ test(
         const res = await handleOverviewRequest(
           new Request('https://example.invalid/api/ai-overview', {
             method: 'POST',
+            headers: { 'content-type': 'application/json' },
             body: JSON.stringify({
               query: 'Marketing',
               ids: ['blue-ocean-2027'],
