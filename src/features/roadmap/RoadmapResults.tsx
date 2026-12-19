@@ -1,4 +1,10 @@
-import { ArrowUpRight, BookOpen, RotateCcw, Trophy } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  BookOpen,
+  RotateCcw,
+  Trophy,
+} from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { byId } from '../../data';
 import type { Lang } from '../../lib/store';
@@ -25,6 +31,7 @@ export default function RoadmapResults({
   reflection,
   advice,
   pending,
+  back,
   restart,
   lang,
 }: {
@@ -37,6 +44,7 @@ export default function RoadmapResults({
   reflection: string;
   advice: Advice | null;
   pending: boolean;
+  back: () => void;
   restart: () => void;
   lang: Lang;
 }) {
@@ -227,10 +235,16 @@ export default function RoadmapResults({
           </p>
         )}
       </details>
-      <button type="button" className="roadmap-secondary" onClick={restart}>
-        <RotateCcw size={16} aria-hidden="true" />{' '}
-        {vi ? 'Làm bài mới' : 'Start a new assessment'}
-      </button>
+      <div className="roadmap-actions">
+        <button type="button" className="roadmap-primary" onClick={back}>
+          <ArrowLeft size={16} aria-hidden="true" />{' '}
+          {vi ? 'Về bài test' : 'Back to assessment'}
+        </button>
+        <button type="button" className="roadmap-secondary" onClick={restart}>
+          <RotateCcw size={16} aria-hidden="true" />{' '}
+          {vi ? 'Làm bài mới' : 'Start a new assessment'}
+        </button>
+      </div>
     </div>
   );
 }

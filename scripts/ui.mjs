@@ -516,6 +516,105 @@ async function study(page, mobile) {
   await page.getByText('Kết quả: 3/3 câu đúng', { exact: true }).waitFor();
 }
 
+async function roadmapNavigation(page) {
+  const sourceRequests = [];
+  await page.route('**/api/personal-roadmap', (route) => {
+    sourceRequests.push(route.request().postDataJSON().phase);
+    return route.fulfill({ json: { source: 'rules' } });
+  });
+  await page.goto('/roadmap');
+  const name = page.getByRole('textbox', { name: 'Tên', exact: true });
+  const age = page.getByRole('spinbutton', { name: 'Tuổi', exact: true });
+  const occupation = page.getByRole('textbox', {
+    name: 'Nghề nghiệp hiện tại',
+  });
+  await name.fill('Ứng viên demo');
+  await age.fill('21');
+  await occupation.fill('Sinh viên');
+  await page
+    .getByRole('textbox', { name: 'Hoặc dán nội dung CV' })
+    .fill('Python, SQL');
+  for (const group of await page.locator('.roadmap-question').all())
+    await group.getByRole('radio').first().check();
+  await button(page, 'Bắt đầu bài test').click();
+
+  const assessment = page.getByRole('heading', {
+    name: 'Bài test chuyên ngành',
+    exact: true,
+  });
+  await assessment.waitFor();
+  const questions = page.locator('.roadmap-question');
+  const prompts = await questions.locator('legend').allTextContents();
+  assert.equal(prompts.length, 8);
+  for (const group of await questions.all())
+    await group.getByRole('radio').first().check();
+  const reflection = page.locator('textarea');
+  await reflection.fill('Kiểm tra dữ liệu thiếu rồi xây baseline.');
+  await button(page, 'Xem lộ trình').click();
+
+  const results = page.getByRole('heading', {
+    name: 'Kết quả và lộ trình',
+    exact: true,
+  });
+  await results.waitFor();
+  await button(page, 'Về bài test').click();
+  await assessment.waitFor();
+  assert.equal(await questions.locator('input:checked').count(), 8);
+  assert.equal(
+    await reflection.inputValue(),
+    'Kiểm tra dữ liệu thiếu rồi xây baseline.',
+  );
+  assert.ok(
+    await assessment.evaluate(
+      (heading) => heading === globalThis.document.activeElement,
+    ),
+  );
+
+  await button(page, 'Về hồ sơ').click();
+  assert.equal(await name.inputValue(), 'Ứng viên demo');
+  assert.equal(await age.inputValue(), '21');
+  assert.equal(await occupation.inputValue(), 'Sinh viên');
+  assert.equal(
+    await page
+      .getByRole('textbox', { name: 'Hoặc dán nội dung CV' })
+      .inputValue(),
+    'Python, SQL',
+  );
+  assert.equal(
+    await page.locator('.roadmap-question input:checked').count(),
+    3,
+  );
+  await name.fill('Ứng viên đã sửa tên');
+  await button(page, 'Tiếp tục bài test').click();
+  await assessment.waitFor();
+  assert.deepEqual(
+    await questions.locator('legend').allTextContents(),
+    prompts,
+  );
+  assert.equal(await questions.locator('input:checked').count(), 8);
+  assert.equal(
+    sourceRequests.filter((phase) => phase === 'assessment').length,
+    1,
+  );
+  await questions.first().getByRole('radio').nth(1).check();
+  await button(page, 'Xem lộ trình').click();
+  await results.waitFor();
+  const progress = page.getByRole('list', { name: 'Tiến trình' });
+  assert.equal(
+    await progress.locator('[aria-current=step]').innerText(),
+    'Lộ trình',
+  );
+  await progress.getByRole('button', { name: 'Bài test', exact: true }).click();
+  await assessment.waitFor();
+  assert.equal(
+    await questions.first().getByRole('radio').nth(1).isChecked(),
+    true,
+  );
+  await progress.getByRole('button', { name: 'Hồ sơ', exact: true }).click();
+  assert.equal(await name.inputValue(), 'Ứng viên đã sửa tên');
+  await page.unroute('**/api/personal-roadmap');
+}
+
 try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -549,6 +648,7 @@ try {
     await about(page);
     await contestRankNavigation(page);
     await study(page, width < 1024);
+    await roadmapNavigation(page);
     await recovery(page);
     await ctx.close();
     console.log(

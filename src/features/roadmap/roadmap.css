@@ -109,8 +109,10 @@
   margin-block: 18px 25px;
 }
 
-.roadmap-steps li {
+.roadmap-step {
   display: flex;
+  width: 100%;
+  min-height: 44px;
   min-width: 0;
   align-items: center;
   justify-content: center;
@@ -128,7 +130,8 @@
   flex-shrink: 0;
 }
 
-.roadmap-steps [aria-current] {
+.roadmap-steps [aria-current] .roadmap-step,
+button.roadmap-step:hover {
   color: var(--roadmap-text);
   border-color: var(--roadmap-selected-border);
   background: var(--roadmap-selected);
