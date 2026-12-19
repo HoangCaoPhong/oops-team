@@ -11,6 +11,7 @@ import { serveRoadmap } from './roadmap.mjs';
 import { serveTalentSearch } from './talent.mjs';
 import { serveRecruitment } from './recruitment.mjs';
 import { serveOrgVerification } from './org-verification.mjs';
+import { serveSponsorship } from './sponsorship.mjs';
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -64,6 +65,8 @@ async function handle(req, res, experts) {
     return serveRecruitment(req, res);
   if (url.pathname === '/api/organization-verification')
     return serveOrgVerification(req, res);
+  if (url.pathname === '/api/sponsorship-requests')
+    return serveSponsorship(req, res);
   if (url.pathname.startsWith('/api/')) {
     res.writeHead(404).end('Not found');
     return;

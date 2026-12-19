@@ -34,7 +34,8 @@ function installApi(
       path !== '/api/personal-roadmap' &&
       path !== '/api/talent-search' &&
       path !== '/api/recruitment-invitations' &&
-      path !== '/api/organization-verification'
+      path !== '/api/organization-verification' &&
+      path !== '/api/sponsorship-requests'
     )
       return next();
     try {
@@ -51,6 +52,9 @@ function installApi(
         const { serveOrgVerification } =
           await import('./server/org-verification.mjs');
         await serveOrgVerification(req, res);
+      } else if (path === '/api/sponsorship-requests') {
+        const { serveSponsorship } = await import('./server/sponsorship.mjs');
+        await serveSponsorship(req, res);
       } else {
         const { serveOverview } = await import('./server/overview.mjs');
         await serveOverview(req, res);
