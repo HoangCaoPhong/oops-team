@@ -7,6 +7,7 @@ import ThemePicker from '../features/theme/ThemePicker';
 import Avatar from './Avatar';
 import { useMemoryOnly, useStore } from '../lib/store';
 import { useT } from '../lib/i18n';
+import { HUSTLY_LOGIN_URL } from '../lib/hustly';
 
 export default function Layout() {
   const { t, lang, toggle } = useT();
@@ -76,7 +77,7 @@ export default function Layout() {
   const create = (
     <a
       data-nav-action="create"
-      href="https://www.hustlyspace.com/auth/login"
+      href={HUSTLY_LOGIN_URL}
       rel="noreferrer"
       className="btn-white inline-flex h-9 items-center justify-center gap-5 pr-7 pl-4 !text-[13px] lg:max-xl:gap-2 lg:max-xl:pr-4"
     >
@@ -194,7 +195,7 @@ export default function Layout() {
             </div>
             <a
               className="flex min-h-9 items-center text-sm font-medium hover:underline sm:px-4 sm:whitespace-nowrap"
-              href="https://www.hustlyspace.com/auth/login"
+              href={HUSTLY_LOGIN_URL}
               rel="noreferrer"
             >
               {t('login')}

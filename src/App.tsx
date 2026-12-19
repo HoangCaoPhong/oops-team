@@ -52,7 +52,8 @@ export default function App() {
           }
         />
         <Route path="leaderboard" element={<RankingPage />}>
-          <Route index element={<Leaderboard />} />
+          <Route index element={<ContestLeaderboard />} />
+          <Route path="people" element={<Leaderboard />} />
           <Route path="contests" element={<ContestLeaderboard />} />
         </Route>
         <Route path="study" element={<Study />} />

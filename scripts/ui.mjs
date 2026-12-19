@@ -132,7 +132,7 @@ async function profile(page) {
 }
 
 async function connections(page) {
-  await page.goto('/leaderboard');
+  await page.goto('/leaderboard/people');
   await check(page, 'leaderboard');
   await page.getByRole('searchbox').fill('pham minh quang');
   assert.equal(await page.locator('main ol li').count(), 1);
@@ -429,15 +429,28 @@ async function contestReviews(page) {
   assert.equal(await dialog.evaluate((el) => el.scrollLeft), 0);
 }
 
-async function contestRanking(page) {
-  await page.goto('/leaderboard?q=quang');
+async function contestRanking(page, mobile) {
+  await page.goto('/');
+  assert.equal(
+    await link(page.locator('header'), 'Đăng nhập').getAttribute('href'),
+    'https://hustlyspace.com/auth/login',
+  );
+
+  if (mobile) await button(page, 'Menu').click();
+  await link(page.locator('#site-nav'), 'Bảng xếp hạng').click();
+  await page.waitForURL('**/leaderboard');
+  const tabs = page.getByRole('navigation', { name: 'Loại bảng xếp hạng' });
+  const contestsTab = link(tabs, 'Cuộc thi');
+  const peopleTab = link(tabs, 'Người thi');
+  assert.equal(await contestsTab.getAttribute('aria-current'), 'page');
+  await page.getByRole('heading', { name: 'Bảng xếp hạng cuộc thi' }).waitFor();
+  await peopleTab.click();
+  await page.waitForURL('**/leaderboard/people');
   await page
     .getByRole('heading', { name: 'Bảng xếp hạng người thi' })
     .waitFor();
-  await page
-    .getByRole('navigation', { name: 'Loại bảng xếp hạng' })
-    .getByRole('link', { name: 'Cuộc thi' })
-    .click();
+  assert.equal(await peopleTab.getAttribute('aria-current'), 'page');
+  await contestsTab.click();
   const rankings = page.getByRole('list', { name: 'Xếp hạng theo mùa' });
   const first = rankings.getByRole('listitem').first();
   await first.getByText('Circuit Build Challenge').waitFor();
@@ -467,9 +480,12 @@ async function study(page, mobile) {
   if (mobile) await button(page, 'Menu').click();
   const studyTab = page
     .locator('#site-nav')
-    .getByRole('link', { name: 'Study', exact: true });
+    .getByRole('link', { name: 'Học tập', exact: true });
   assert.equal(await studyTab.getAttribute('aria-current'), 'page');
+  await button(page, 'Switch to English').click();
   if (mobile) await button(page, 'Menu').click();
+  await link(page.locator('#site-nav'), 'Study').waitFor();
+  await button(page, 'Chuyển sang tiếng Việt').click();
 
   await link(page, 'Khám phá khóa học').click();
   await page.waitForURL('**/study?topic=build#study-catalog');
@@ -644,7 +660,7 @@ try {
     await profile(page);
     await connections(page);
     await ideas(page);
-    await contestRanking(page);
+    await contestRanking(page, width < 1024);
     await about(page);
     await contestRankNavigation(page);
     await study(page, width < 1024);
