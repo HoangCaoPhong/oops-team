@@ -7,6 +7,7 @@ import { byId } from '../../data';
 import { peopleByHandle } from '../../data/people';
 import {
   achievementPoints,
+  achievementRank,
   achievementRowKeys,
   creditedResults,
   currentYear,
@@ -304,7 +305,7 @@ export default function People({
                             <span className="text-white/90">{a.title}</span>
                           )}
                           <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-white/65">
-                            <ORankChip rank={a.tier} vi={vi} />
+                            <ORankChip rank={achievementRank(a)} vi={vi} />
                             {vi ? RESULT_VI[a.result] : a.result}
                             <span>{source}</span>
                           </span>

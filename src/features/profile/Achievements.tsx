@@ -5,6 +5,7 @@ import { byId, competitions } from '../../data';
 import { actions, type MyAchievement } from '../../lib/store';
 import {
   achievementPoints,
+  achievementRank,
   achievementRowKeys,
   creditedResults,
   currentYear,
@@ -238,6 +239,7 @@ export default function Achievements({
       {list.map((a, index) => {
         const c = a.competitionId ? byId.get(a.competitionId) : null;
         const mine = editable ? (a as MyAchievement) : null;
+        const rank = achievementRank(a);
         const validYear = hasValidResultYear(a);
         const year =
           typeof a.year === 'number' && Number.isInteger(a.year)
@@ -261,14 +263,14 @@ export default function Achievements({
                 <p className="mt-1.5 text-sm text-white/70">
                   {vi ? RESULT_VI[a.result] : a.result} ·{' '}
                   {year ?? (vi ? 'Chưa rõ năm' : 'Year unknown')} ·{' '}
-                  <ORankChip rank={a.tier} vi={vi} />
+                  <ORankChip rank={rank} vi={vi} />
                 </p>
               </div>
               <div className="text-right">
                 <p className="text-lg font-bold">+{points}</p>
                 {!!points && (
                   <p className="text-xs text-white/60">
-                    {RANK_POINTS[a.tier]} × {RESULT_WEIGHT[a.result]}
+                    {RANK_POINTS[rank]} × {RESULT_WEIGHT[a.result]}
                   </p>
                 )}
               </div>
