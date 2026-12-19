@@ -1,4 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import {
+  createOrganizationVerifier,
+  organizationFromAccess,
+} from './b2b-auth.mjs';
 import { today } from './deadlines.mjs';
 
 class RequestError extends Error {
@@ -77,10 +81,20 @@ function permitted(record, actor) {
 
 function present(record, actor) {
   requireValue(permitted(record, actor), 404);
-  const { organizer, enterprise, assignees, ...request } = record;
+  const { organizer, enterprise, assignees } = record;
   requireValue(assignees.organizer !== assignees.enterprise, 403);
   return {
-    ...request,
+    id: record.id,
+    event: record.event,
+    skills: record.skills,
+    role: record.role,
+    deadline: record.deadline,
+    version: record.version,
+    organizerConfirmed: record.organizerConfirmed,
+    enterpriseConfirmed: record.enterpriseConfirmed,
+    expert: record.expert,
+    slot: record.slot,
+    proposedBy: record.proposedBy,
     side: actor.side,
     partner: actor.side === 'organizer' ? enterprise : organizer,
     status: statusOf(record, Date.now()),
@@ -132,21 +146,9 @@ function change(record, actor, body) {
   return next;
 }
 
-async function run(store, actor, body) {
-  const partners = Array.isArray(actor.partners)
-    ? actor.partners
-        .filter(
-          (p) =>
-            validText(p?.id) &&
-            p.id !== actor.id &&
-            validText(p.name) &&
-            validText(p.coordinatorId) &&
-            p.coordinatorId !== actor.subjectId,
-        )
-        .map(({ id, name, coordinatorId }) => ({ id, name, coordinatorId }))
-    : [];
-  const { id, side, subjectId, authenticated, expiresAt } = actor;
-  actor = { id, side, subjectId, authenticated, expiresAt, partners };
+async function run(store, identity, body) {
+  const { sessionId, ...actor } = identity;
+  const { subjectId, expiresAt, partners } = actor;
   if (body.action === 'list') {
     fields(body);
     const rows = await store.list(actor);
@@ -160,6 +162,31 @@ async function run(store, actor, body) {
         .filter((row) => permitted(row, actor))
         .map((row) => present(row, actor)),
     };
+  }
+  // Only a session reference crosses this boundary. The store must obtain and
+  // protect the snapshot in the same transaction as the record until commit.
+  const key = { sessionId, subjectId };
+  let authorizedRecord;
+  let commitChecked = false;
+  function recheck(access) {
+    requireValue(access !== undefined, 503);
+    const current = organizationFromAccess(identity, access);
+    checkSession(current);
+    requireValue(
+      current.verified &&
+        current.canCoordinate &&
+        current.id === actor.id &&
+        current.side === actor.side,
+      403,
+    );
+    // A shorter lifetime also limits the response after commit.
+    identity.expiresAt = current.expiresAt;
+    return current;
+  }
+  function beforeCommit(access) {
+    requireValue(authorizedRecord, 503);
+    requireValue(permitted(authorizedRecord, recheck(access)), 403);
+    commitChecked = true;
   }
   let result;
   if (body.action === 'create') {
@@ -206,9 +233,17 @@ async function run(store, actor, body) {
       organizerConfirmed: false,
       enterpriseConfirmed: false,
     };
-    result = await store.create(draft, body.submissionId, () =>
-      checkSession(actor),
+    result = await store.createInTransaction(
+      key,
+      draft,
+      body.submissionId,
+      (access) => {
+        requireValue(permitted(draft, recheck(access)), 403);
+        authorizedRecord = draft;
+      },
+      beforeCommit,
     );
+    requireValue(commitChecked, 503);
     // An exact retry can recover the committed result. A key cannot be reused for a different request.
     requireValue(
       permitted(result, actor) &&
@@ -228,9 +263,24 @@ async function run(store, actor, body) {
         ['confirm', 'decline', 'propose'].includes(body.action) &&
           Number.isSafeInteger(body.version),
       );
-      result = await store.update(actor, body.id, (record) =>
-        change(record, actor, body),
+      const { expectedOrganization, expectedSubject, ...mutation } = body;
+      requireValue(
+        actor.id === expectedOrganization && subjectId === expectedSubject,
+        409,
       );
+      result = await store.updateInTransaction(
+        key,
+        actor,
+        body.id,
+        (record, access) => {
+          const current = recheck(access);
+          requireValue(permitted(record, actor), 404);
+          authorizedRecord = change(record, current, mutation);
+          return authorizedRecord;
+        },
+        beforeCommit,
+      );
+      requireValue(!result || commitChecked, 503);
     }
   }
   return { request: present(result, actor) };
@@ -257,11 +307,7 @@ async function readBody(req) {
 
 // No implicit identity, file path, environment switch or in-memory fallback.
 // Only the server composition root may supply the session verifier and store.
-export async function serveExpertRequests(
-  req,
-  res,
-  { verifyOrganization, store } = {},
-) {
+export async function serveExpertRequests(req, res, options) {
   const headers = {
     'content-type': 'application/json',
     'cache-control': 'no-store',
@@ -271,9 +317,11 @@ export async function serveExpertRequests(
       headers.Allow = 'POST';
       throw new RequestError(405);
     }
+    const { auth, store } = options ?? {};
+    const verifyOrganization = createOrganizationVerifier(auth ?? undefined);
     requireValue(
       typeof verifyOrganization === 'function' &&
-        ['list', 'read', 'create', 'update'].every(
+        ['list', 'read', 'createInTransaction', 'updateInTransaction'].every(
           (k) => typeof store?.[k] === 'function',
         ),
       503,

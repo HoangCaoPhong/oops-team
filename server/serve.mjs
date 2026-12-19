@@ -25,6 +25,7 @@ const types = {
   '.webp': 'image/webp',
 };
 
+/** @param {import('./expert-requests.mjs').ExpertOptions} [experts] */
 export function createServer(experts) {
   return http.createServer((req, res) => {
     // any failure (client abort mid-body, read error, bug) answers 500 instead of crashing the process

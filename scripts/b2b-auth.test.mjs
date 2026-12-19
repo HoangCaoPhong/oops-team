@@ -145,6 +145,7 @@ test('only the server binding determines tenant, subject, side and permissions',
   req.body = { subjectId: 'bob', id: 'b', side: 'enterprise' };
   assert.deepEqual(await verify(req), {
     authenticated: true,
+    sessionId: proof.sessionId,
     subjectId: 'alice',
     expiresAt: access.session.expiresAt,
     verified: true,

@@ -99,7 +99,46 @@ function allowedPartners(organization, subjectId, partners) {
   return [...byId.values()].filter(Boolean);
 }
 
-// Compatible with verifyOrganization(req) in the expert scheduling candidate.
+// Only use a binding from the verified session. Reuse the same checks for a
+// fresh snapshot supplied under the write transaction, including on retry.
+export function organizationFromAccess(
+  { sessionId, subjectId, expiresAt },
+  access,
+) {
+  const session = access?.session;
+  if (
+    session?.active !== true ||
+    session.sessionId !== sessionId ||
+    session.subjectId !== subjectId ||
+    !current(session.expiresAt) ||
+    !current(expiresAt)
+  )
+    return null;
+
+  const identity = {
+    authenticated: true,
+    subjectId,
+    expiresAt: Math.min(expiresAt, session.expiresAt),
+  };
+  const { organization, membership, partners } = access;
+  if (
+    !coordinator(organization, membership, subjectId) ||
+    organization.id !== session.organizationId ||
+    !Array.isArray(partners)
+  )
+    return { ...identity, verified: false, canCoordinate: false };
+
+  return {
+    ...identity,
+    sessionId,
+    verified: true,
+    canCoordinate: true,
+    id: organization.id,
+    side: organization.side,
+    partners: allowedPartners(organization, subjectId, partners),
+  };
+}
+
 // A missing dependency leaves the route disabled. There is no local session mode.
 export function createOrganizationVerifier({
   origin,
@@ -129,37 +168,10 @@ export function createOrganizationVerifier({
 
       // One fresh, consistent read. Only this binding selects the active tenant.
       const access = await readAccess({ sessionId, subjectId });
-      const session = access?.session;
-      if (
-        session?.active !== true ||
-        session.sessionId !== sessionId ||
-        session.subjectId !== subjectId ||
-        !current(session.expiresAt) ||
-        !current(expiresAt)
-      )
-        return null;
-
-      const identity = {
-        authenticated: true,
-        subjectId,
-        expiresAt: Math.min(expiresAt, session.expiresAt),
-      };
-      const { organization, membership, partners } = access;
-      if (
-        !coordinator(organization, membership, subjectId) ||
-        organization.id !== session.organizationId ||
-        !Array.isArray(partners)
-      )
-        return { ...identity, verified: false, canCoordinate: false };
-
-      return {
-        ...identity,
-        verified: true,
-        canCoordinate: true,
-        id: organization.id,
-        side: organization.side,
-        partners: allowedPartners(organization, subjectId, partners),
-      };
+      return organizationFromAccess(
+        { sessionId, subjectId, expiresAt },
+        access,
+      );
     } catch {
       throw new Error('Organization access unavailable');
     }

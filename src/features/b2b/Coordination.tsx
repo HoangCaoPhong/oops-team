@@ -46,8 +46,8 @@ const errors: Record<number, string[]> = {
     'Check the fields and choose a future time on or before the deadline.',
   ],
   401: [
-    'Cần phiên đăng nhập tổ chức còn hiệu lực.',
-    'An active organization session is required.',
+    'Cần đăng nhập lại. Nếu vừa gửi thay đổi, hãy kiểm tra danh sách trước khi thử lại.',
+    'Sign in again. If you just submitted a change, check the list before retrying.',
   ],
   403: [
     'Tổ chức chưa được xác thực hoặc chưa được cấp quyền.',
@@ -83,6 +83,7 @@ async function post(body: object) {
 
 export default function Coordination({ vi }: { vi: boolean }) {
   const [inbox, setInbox] = useState<Inbox>();
+  const [enterpriseId, setEnterpriseId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<number>();
   const [saved, setSaved] = useState(false);
@@ -92,6 +93,7 @@ export default function Coordination({ vi }: { vi: boolean }) {
     function expire() {
       epoch.current++;
       setInbox(undefined);
+      setEnterpriseId('');
       setError(401);
       setSaved(false);
       setBusy(false);
@@ -152,7 +154,13 @@ export default function Coordination({ vi }: { vi: boolean }) {
             throw failure;
           await post(draft);
         }
-      } else if (change) await post(change);
+      } else if (change) {
+        await post({
+          ...change,
+          expectedOrganization: inbox?.organizationId,
+          expectedSubject: inbox?.subjectId,
+        });
+      }
       // Re-check access and render the server's current snapshot after each write.
       if (current !== epoch.current) return;
       const started = Date.now();
@@ -173,12 +181,23 @@ export default function Coordination({ vi }: { vi: boolean }) {
         data.organizationId === inbox?.organizationId &&
         data.subjectId === inbox?.subjectId;
       setInbox({ ...data, validUntil });
-      if (change?.action === 'create' || !same) creating.current?.reset();
+      if (change?.action === 'create' || !same) {
+        creating.current?.reset();
+        setEnterpriseId('');
+      } else if (
+        !data.partners.some((p: { id: string }) => p.id === enterpriseId)
+      ) {
+        // A removed option must never select the next company for this draft.
+        setEnterpriseId('');
+      }
       setSaved(!!change && same);
     } catch (e) {
       if (current !== epoch.current) return;
       const status = typeof e === 'number' ? e : 0;
-      if (status !== 400) setInbox(undefined);
+      if (status !== 400) {
+        setInbox(undefined);
+        setEnterpriseId('');
+      }
       setError(change && status >= 500 ? 0 : status);
     } finally {
       if (current === epoch.current) setBusy(false);
@@ -254,7 +273,8 @@ export default function Coordination({ vi }: { vi: boolean }) {
                     name="enterpriseId"
                     className={input}
                     required
-                    defaultValue=""
+                    value={enterpriseId}
+                    onChange={(event) => setEnterpriseId(event.target.value)}
                   >
                     <option value="" disabled>
                       {vi ? 'Chọn đối tác' : 'Select partner'}

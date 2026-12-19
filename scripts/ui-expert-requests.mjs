@@ -1,4 +1,4 @@
-// Browser sessions and the identity adapter exist only in this test.
+// Browser sessions and the identity adapter exist only in tests.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { createServer } from '../server/serve.mjs';
-import { sqliteExpertStore } from '../server/expert-sqlite.mjs';
+import { expertFixture, origin } from './expert-fixture.mjs';
 
 const hostedLinux =
   process.platform === 'linux' &&
@@ -16,42 +16,26 @@ const hostedLinux =
 const browser = await chromium.launch({ chromiumSandbox: !hostedLinux });
 const dir = await mkdtemp(join(tmpdir(), 'expert-ui-'));
 const closed = createServer();
-const access = { authenticated: true, verified: true, canCoordinate: true };
-const partner = { id: 'biz-1', name: 'Test business', coordinatorId: 'user-b' };
-let orgExpiry = Date.now() + 300000;
-let businessAllowed = true;
-const enabled = createServer({
-  store: sqliteExpertStore(join(dir, 'requests.sqlite')),
-  async verifyOrganization(req) {
-    switch (req.headers.cookie) {
-      case 'fixture=one':
-        return {
-          ...access,
-          id: 'org-1',
-          subjectId: 'user-a',
-          expiresAt: orgExpiry,
-          side: 'organizer',
-          partners: [partner],
-        };
-      case 'fixture=two':
-        return {
-          ...access,
-          id: partner.id,
-          subjectId: 'user-b',
-          expiresAt: Date.now() + 300000,
-          canCoordinate: businessAllowed,
-          side: 'enterprise',
-          partners: [
-            { id: 'org-1', name: 'Test organizer', coordinatorId: 'user-a' },
-          ],
-        };
-      default:
-        return null;
-    }
-  },
+const { auth, store, sessions } = expertFixture(join(dir, 'requests.sqlite'));
+const orgSession = sessions.get('org').session;
+const partner = sessions.get('biz').organization;
+const enabled = createServer({ auth, store });
+// Only the test browser's exact HTTP loopback origin stands in for HTTPS here.
+enabled.prependListener('request', (req) => {
+  if (
+    req.url === '/api/expert-requests' &&
+    req.headers.origin === 'http://127.0.0.1:' + enabled.address().port
+  )
+    req.headers.origin = origin;
 });
 
 const errors = [];
+async function setSession(page, value, url = new URL(page.url()).origin) {
+  await page
+    .context()
+    .addCookies([{ name: auth.cookieName, value, url, httpOnly: true }]);
+}
+
 async function open(server, session, width = 320) {
   const baseURL = 'http://127.0.0.1:' + server.address().port;
   const page = await browser.newPage({
@@ -72,12 +56,7 @@ async function open(server, session, width = 320) {
     errors.push('Unexpected external ' + req.resourceType());
     return route.abort();
   });
-  if (session)
-    await page
-      .context()
-      .addCookies([
-        { name: 'fixture', value: session, url: baseURL, httpOnly: true },
-      ]);
+  if (session) await setSession(page, session, baseURL);
   await page.goto('/b2b');
   const theme = width === 320 ? 'light' : 'dark';
   await page.getByRole('combobox', { name: 'Giao diện' }).selectOption(theme);
@@ -177,18 +156,60 @@ try {
   assert.ok(english.includes('196,000') && english.includes('2,994,000'));
   await fits(guest);
 
-  const org = await open(enabled, 'one');
-  const biz = await open(enabled, 'two', 1280);
+  const org = await open(enabled, 'org');
+  const biz = await open(enabled, 'biz', 1280);
   await submit(org, 'Kiểm tra quyền điều phối', 'list');
   await org.getByText('Chưa có yêu cầu.', { exact: true }).waitFor();
-  await org.locator('[name=enterpriseId]').selectOption(partner.id);
-  await org.locator('[name=event]').fill(event);
-  await org.locator('[name=skills]').fill('UX research');
-  await org.locator('[name=deadline]').fill(date(4));
+  const endpoint = new URL('/api/expert-requests', org.url()).href;
+  const company = org.locator('[name=enterpriseId]');
+  async function fillDraft() {
+    await org.locator('[name=event]').fill(event);
+    await org.locator('[name=skills]').fill('UX research');
+    await org.locator('[name=deadline]').fill(date(4));
+  }
+
+  // A grant change cannot silently retarget a draft to the new first option.
+  await company.selectOption(partner.id);
+  await fillDraft();
+  const organizer = sessions.get('org');
+  const original = organizer.partners;
+  const replacement = structuredClone(original[0]);
+  replacement.organization.id = 'biz-2';
+  replacement.organization.name = 'Test biz-2';
+  replacement.membership.organizationId = 'biz-2';
+  replacement.incoming.organizationId = 'biz-2';
+  replacement.outgoing.partnerId = 'biz-2';
+  organizer.partners = [replacement];
+  await submit(org, 'Tải lại', 'list');
+  await company.locator('option[value="biz-2"]').waitFor({ state: 'attached' });
+  assert.equal(await company.inputValue(), '');
+  await fillDraft();
+  assert.deepEqual(
+    await company.evaluate((el) =>
+      Array.from(el.form.querySelectorAll(':invalid'), (field) => field.name),
+    ),
+    ['enterpriseId'],
+  );
+  let creates = 0;
+  const countCreates = (req) => {
+    if (
+      req.url() === endpoint &&
+      req.method() === 'POST' &&
+      req.postDataJSON().action === 'create'
+    )
+      creates++;
+  };
+  org.on('request', countCreates);
+  await org.locator('[name=event]').press('Enter');
+  organizer.partners = original;
+  await submit(org, 'Tải lại', 'list');
+  org.off('request', countCreates);
+  assert.equal(creates, 0);
+  await company.selectOption(partner.id);
+  await fillDraft();
   // Lose the first 201 after commit, then check a replay uses the same key and row.
   let committed;
   let firstBody;
-  const endpoint = new URL('/api/expert-requests', org.url()).href;
   await org.route(
     endpoint,
     async (route) => {
@@ -217,7 +238,20 @@ try {
   await button(biz, 'Xác nhận giờ').waitFor();
   await fits(biz);
 
-  await submit(org, 'Tải lại', 'list');
+  // Both users can view the proposal. A stale tab must not confirm as the other user.
+  const before = await submit(org, 'Tải lại', 'list');
+  await org.getByText('Chưa bên nào xác nhận.', { exact: true }).waitFor();
+  assert.equal(before.requests[0].id, committed);
+  await setSession(org, 'biz');
+  await submit(org, 'Xác nhận giờ', 'confirm', 409);
+  await org.getByRole('alert').waitFor();
+  await heading(org).waitFor({ state: 'detached' });
+  assert.equal(await org.locator('main form').count(), 0);
+  await setSession(org, 'org');
+  const after = await submit(org, 'Tải lại', 'list');
+  assert.deepEqual(after.requests, before.requests);
+  assert.equal(after.requests[0].organizerConfirmed, false);
+  assert.equal(after.requests[0].enterpriseConfirmed, false);
   const newTime = date(2) + 'T10:30';
   await org.locator('[name=slot]').fill(newTime);
   const updated = await submit(org, 'Đề xuất giờ', 'propose');
@@ -243,19 +277,19 @@ try {
   await confirmed(org).waitFor();
   assert.equal(await button(org, 'Từ chối').count(), 0);
   await fits(org);
-  businessAllowed = false;
+  sessions.get('biz').membership.canCoordinate = false;
   await submit(biz, 'Tải lại', 'list', 403);
   await biz.getByRole('alert').waitFor();
   await heading(biz).waitFor({ state: 'detached' });
   // Expiry clears the page even without another request.
-  orgExpiry = Date.now() + 1800;
+  orgSession.expiresAt = Date.now() + 1800;
   await submit(org, 'Tải lại', 'list');
   await heading(org).waitFor();
   await org.getByRole('alert').waitFor();
   await heading(org).waitFor({ state: 'detached' });
   assert.equal(await org.locator('main form').count(), 0);
   // Even a successful response in flight at expiry must not restore the old page.
-  orgExpiry = Date.now() + 1800;
+  orgSession.expiresAt = Date.now() + 1800;
   await submit(org, 'Tải lại', 'list');
   await heading(org).waitFor();
   await org.route(
@@ -279,18 +313,22 @@ try {
   );
   assert.equal(await heading(org).count(), 0);
   assert.equal(await org.locator('main form').count(), 0);
-  orgExpiry = Date.now() + 300000;
+  orgSession.expiresAt = Date.now() + 300000;
   await submit(org, 'Tải lại', 'list');
   await heading(org).waitFor();
   // A lost server session must also remove previously displayed private data.
   await org.context().clearCookies();
   await submit(org, 'Tải lại', 'list', 401);
   await org.getByRole('alert').waitFor();
+  assert.match(
+    await org.getByRole('alert').innerText(),
+    /kiểm tra danh sách trước khi thử lại/,
+  );
   await heading(org).waitFor({ state: 'detached' });
   assert.equal(await org.locator('[name=enterpriseId]').count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    'PASS B2B closed default, budget VI/EN, keyboard, mobile, axe, two parties, lost response, conflicts, revocation, expiry and late responses. No external requests.',
+    'PASS B2B closed default, budget VI/EN, keyboard, mobile, axe, two parties, partner replacement, session switch, lost response, conflicts, revocation, expiry and late responses. No external requests.',
   );
 } finally {
   await browser.close();

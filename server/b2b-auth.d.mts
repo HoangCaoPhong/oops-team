@@ -2,7 +2,7 @@ import type { IncomingMessage } from 'node:http';
 
 type Side = 'organizer' | 'enterprise';
 type Lookup<T> = T | null | Promise<T | null>;
-type SessionKey = { sessionId: string; subjectId: string };
+export type SessionKey = { sessionId: string; subjectId: string };
 type Organization = { id: string; side: Side; verified: boolean };
 type Membership = {
   organizationId: string;
@@ -46,6 +46,8 @@ export interface OrganizationAuth {
 
 type Identity = { authenticated: true; subjectId: string; expiresAt: number };
 export type OrganizationActor = Identity & {
+  /** Internal reference for transactional access checks, never a credential. */
+  sessionId: string;
   verified: true;
   canCoordinate: true;
   id: string;
@@ -57,6 +59,11 @@ type Denied = Identity & { verified: false; canCoordinate: false };
 export type VerifyOrganization = (
   req: IncomingMessage,
 ) => Promise<OrganizationActor | Denied | null>;
+
+export function organizationFromAccess(
+  binding: SessionKey & { expiresAt: number },
+  access: AccessSnapshot | null,
+): OrganizationActor | Denied | null;
 
 export function createOrganizationVerifier(
   options?: OrganizationAuth,
