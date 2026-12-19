@@ -3,12 +3,11 @@ import { Link, useLocation } from 'react-router-dom';
 import { useState } from 'react';
 import { competitions } from '../../data';
 import {
-  compactNumber,
-  daysLeft,
-  fmtDate,
-  leftLabel,
-  statusAt,
-} from '../../lib/format';
+  deadlineRows,
+  registrationDay,
+  canCountDown,
+} from '../../../server/deadlines.mjs';
+import { compactNumber, daysLeft, leftLabel } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import CompImage from '../../components/CompImage';
 import ContestMap from '../contest-map/ContestMap';
@@ -20,8 +19,8 @@ function Listing({ deadlines = false }: { deadlines?: boolean }) {
   const limit = deadlines ? 3 : 4;
   const list = deadlines
     ? competitions
-        .filter((c) => statusAt(c) === 'Open' && !!c.deadline)
-        .sort((a, b) => (a.deadline ?? '').localeCompare(b.deadline ?? ''))
+        .filter(canCountDown)
+        .sort((a, b) => registrationDay(a)!.localeCompare(registrationDay(b)!))
     : competitions.filter((c) => c.views > 0).sort((a, b) => b.views - a.views);
   return (
     <section className="card p-4">
@@ -30,7 +29,8 @@ function Listing({ deadlines = false }: { deadlines?: boolean }) {
       </h2>
       <ul className={deadlines ? 'space-y-3' : 'space-y-4'}>
         {list.slice(0, expanded ? list.length : limit).map((c) => {
-          const d = daysLeft(c.deadline);
+          const day = registrationDay(c);
+          const d = daysLeft(day);
           return (
             <li key={c.id}>
               <Link
@@ -45,10 +45,8 @@ function Listing({ deadlines = false }: { deadlines?: boolean }) {
                     {c.title}
                   </p>
                   {deadlines ? (
-                    <div className="flex items-center justify-between gap-1 text-[11px] text-white/65">
-                      <span className="truncate">
-                        {t('closes')} {fmtDate(c.deadline)}
-                      </span>
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-white/65">
+                      <span>{deadlineRows(c, lang)[0].join(' · ')}</span>
                       <span
                         className={
                           'shrink-0 rounded-full border px-2 py-px font-medium first-letter:uppercase ' +
@@ -58,7 +56,7 @@ function Listing({ deadlines = false }: { deadlines?: boolean }) {
                         }
                       >
                         <span aria-hidden="true">● </span>{' '}
-                        {leftLabel(c.deadline, lang)}
+                        {leftLabel(day, lang)}
                       </span>
                     </div>
                   ) : (
@@ -76,8 +74,8 @@ function Listing({ deadlines = false }: { deadlines?: boolean }) {
       {!list.length && (
         <p className="text-xs text-white/70">
           {lang === 'vi'
-            ? 'Chưa có hạn nộp sắp tới.'
-            : 'No upcoming deadlines.'}
+            ? 'Chưa có hạn đăng ký hoặc dự thi sắp tới.'
+            : 'No upcoming registration or entry deadlines.'}
         </p>
       )}
       {list.length > limit ? (

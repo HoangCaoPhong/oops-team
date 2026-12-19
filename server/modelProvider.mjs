@@ -19,7 +19,13 @@ export function configuredProvider() {
   return null;
 }
 
-export async function generateStructured(provider, { system, input, schema }) {
+export async function generateStructured(
+  provider,
+  { system, input, schema },
+  signal,
+) {
+  const timeout = AbortSignal.timeout(18_000);
+  const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const text = JSON.stringify(input);
   if (provider.name === 'gemini') {
     const response = await fetch(
@@ -27,7 +33,7 @@ export async function generateStructured(provider, { system, input, schema }) {
       {
         method: 'POST',
         redirect: 'error',
-        signal: AbortSignal.timeout(18_000),
+        signal: stop,
         headers: {
           'Content-Type': 'application/json',
           'x-goog-api-key': provider.key,
@@ -43,7 +49,14 @@ export async function generateStructured(provider, { system, input, schema }) {
         }),
       },
     );
-    if (!response.ok) throw new Error('Gemini request failed');
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      // Keep status and Retry-After for the caller's cooldown handling.
+      throw Object.assign(new Error('Gemini request failed'), {
+        status: response.status,
+        headers: response.headers,
+      });
+    }
     const output = await response.json();
     const candidate = output.candidates?.[0];
     if (
@@ -60,13 +73,16 @@ export async function generateStructured(provider, { system, input, schema }) {
   }
 
   const client = new Anthropic({ timeout: 18_000, maxRetries: 0 });
-  const response = await client.messages.create({
-    model: provider.model,
-    max_tokens: 512,
-    output_config: { format: { type: 'json_schema', schema } },
-    system,
-    messages: [{ role: 'user', content: text }],
-  });
+  const response = await client.messages.create(
+    {
+      model: provider.model,
+      max_tokens: 512,
+      output_config: { format: { type: 'json_schema', schema } },
+      system,
+      messages: [{ role: 'user', content: text }],
+    },
+    { signal: stop },
+  );
   if (response.stop_reason !== 'end_turn')
     throw new Error('Incomplete model response');
   return JSON.parse(

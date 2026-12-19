@@ -4,7 +4,9 @@ import { Check, ChevronLeft, Link2, X } from 'lucide-react';
 import { contestRank } from '../../lib/orank';
 import { useStore } from '../../lib/store';
 import { byId } from '../../data';
-import { fmtDate, leftLabel, statusAt, teamLabel } from '../../lib/format';
+import { fmtDate, statusAt, teamLabel } from '../../lib/format';
+import { deadlineRows } from '../../../server/deadlines.mjs';
+import { useCatalogClock } from '../../lib/useCatalogClock';
 import { filterLabel } from '../../lib/filters';
 import { useT } from '../../lib/i18n';
 import StatusBadge from '../../components/StatusBadge';
@@ -58,9 +60,10 @@ export default function CompetitionDetail() {
   const reviews = withMine(insight?.reviews ?? [], mine, me.name);
   const entrants = participantScore(reviews);
 
-  const source = c?.sourceUrl;
+  useCatalogClock();
+  const source = c?.deadlineSource && c.sourceUrl;
   const status = c && statusAt(c);
-  const left = status === 'Open' && c ? leftLabel(c.deadline, lang) : null;
+  const deadlines = c ? deadlineRows(c, lang) : [];
   const copyText =
     copy === 'done'
       ? vi
@@ -172,10 +175,7 @@ export default function CompetitionDetail() {
           c.openTo.map((o) => filterLabel('openTo', o, lang)).join(', '),
         ],
         [vi ? 'Quy mô đội' : 'Team size', teamLabel(c, lang)],
-        [
-          vi ? 'Hạn đăng ký' : 'Apply by',
-          c.deadline ? fmtDate(c.deadline) : vi ? 'Không ghi' : 'Not listed',
-        ],
+        ...deadlines,
         [
           vi ? 'Thời gian' : 'Runs',
           `${fmtDate(c.startDate)} – ${fmtDate(c.endDate)}`,
@@ -335,6 +335,28 @@ export default function CompetitionDetail() {
                       ? `${c.title} do ${c.organizer} tổ chức từ ${fmtDate(c.startDate)} đến ${fmtDate(c.endDate)}.`
                       : `${c.title} is organised by ${c.organizer} from ${fmtDate(c.startDate)} to ${fmtDate(c.endDate)}.`)}
                 </p>
+                {c.deadlineSource && (
+                  <a
+                    className="mt-3 inline-block text-sm text-sky-300 underline"
+                    href={c.deadlineSource}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {vi
+                      ? 'Xem mốc thời gian của ban tổ chức'
+                      : 'View organizer deadlines'}
+                  </a>
+                )}
+                {c.registrationSource && (
+                  <a
+                    className="mt-3 block text-sm text-sky-300 underline"
+                    href={c.registrationSource}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {vi ? 'Xem quy định đăng ký' : 'View registration rules'}
+                  </a>
+                )}
                 <div className="mt-4">
                   <CompetitionTags c={c} />
                 </div>
@@ -468,24 +490,28 @@ export default function CompetitionDetail() {
             rel="noreferrer"
           >
             {status === 'Open'
-              ? vi
-                ? 'Đăng ký'
-                : 'Apply'
-              : t('applyOnHustly')}
+              ? c.registrationRule === 'team-advisor'
+                ? vi
+                  ? 'Thông tin cho cố vấn'
+                  : 'Advisor information'
+                : c.deadlineKind === 'entry'
+                  ? vi
+                    ? 'Dự thi'
+                    : 'Enter'
+                  : vi
+                    ? 'Đăng ký'
+                    : 'Apply'
+              : vi
+                ? 'Xem chi tiết'
+                : 'View details'}
           </a>
         ) : null}
-        <span className="text-xs leading-4 text-white/65">
-          {left ||
-            (status === 'Open' || status === 'Upcoming'
-              ? filterLabel('status', status, lang)
-              : vi
-                ? 'Đã đóng đăng ký'
-                : 'Registration closed')}
-          {c.deadline && (
-            <span className="block">
-              {(vi ? 'Hạn ' : 'Deadline ') + fmtDate(c.deadline)}
+        <span className="min-w-0 text-xs leading-5 text-white/75">
+          {deadlines.map(([label, value]) => (
+            <span key={label} className="block">
+              {label} · {value}
             </span>
-          )}
+          ))}
         </span>
       </>
     );

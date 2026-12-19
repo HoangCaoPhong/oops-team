@@ -16,6 +16,13 @@ export interface Competition {
   startDate: string;
   endDate: string;
   deadline: string | null;
+  deadlineKind: 'registration' | 'entry' | 'submission' | 'unverified';
+  deadlineTime?: string;
+  deadlineSource?: string;
+  submission?: string;
+  submissionBefore?: boolean;
+  registrationRule?: 'closed' | 'before-submission' | 'team-advisor';
+  registrationSource?: string;
   type: string;
   categories: string[];
   teamMin: number;
@@ -35,10 +42,13 @@ export interface Competition {
 }
 
 export interface AiOverview {
+  axis?: string;
+  asOf?: string;
+  serverStartedAt?: number;
   summary: string;
   picks: { id: string; reason: string }[];
   tips: string[];
   source: 'ai' | 'mock';
-  provider?: 'gemini' | 'anthropic';
+  provider?: 'gemini' | 'anthropic' | 'openai';
   note?: string;
 }

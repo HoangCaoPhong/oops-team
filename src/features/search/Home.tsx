@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { competitions } from '../../data';
+import { useCatalogClock } from '../../lib/useCatalogClock';
 import {
   applyFilters,
   emptyFilters,
@@ -31,10 +32,12 @@ import { useT } from '../../lib/i18n';
 const PAGE = 10;
 export default function Home() {
   const { t, lang } = useT();
+  const clock = useCatalogClock();
   const vi = lang === 'vi';
   const [params, setParams] = useSearchParams();
   const q = (params.get('q') ?? '').trim().slice(0, 200);
   const filters = useMemo(() => readFilters(params), [params]);
+  const retryOverview = useRef<(() => void) | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const { key } = useLocation();
   const [draft, setDraft] = useState<{ key: string; text: string } | null>(
@@ -44,7 +47,12 @@ export default function Home() {
   if (draft && draft.key !== key) setDraft(null);
   const text = draft?.text ?? q;
   const preview = text.trim();
-  const searched = useMemo(() => searchCompetitions(competitions, q), [q]);
+  const searched = useMemo(
+    // Empty queries return the original array. Renew its identity to refresh open filters too.
+    () => [...searchCompetitions(competitions, q)],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- search ranking reads the catalog clock
+    [q, clock],
+  );
   const results = useMemo(
     () => applyFilters(searched, filters),
     [searched, filters],
@@ -95,9 +103,11 @@ export default function Home() {
 
   function applySearch(next: Filters, value = text) {
     const updated = searchParams(value, next);
-    const current = searchParams(q, filters, requested);
+    const current = searchParams(q, filters, page);
     setDraft(null);
-    if (updated.toString() !== current.toString()) setParams(updated);
+    if (updated.toString() === current.toString()) return false;
+    setParams(updated);
+    return true;
   }
   const controls = (
     <FiltersSidebar list={filterList} f={filters} onChange={applySearch} />
@@ -120,7 +130,9 @@ export default function Home() {
 
   function runSearch(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    applySearch(filters);
+    // Retry the same submission without resetting pagination.
+    if (preview === q && retryOverview.current) retryOverview.current();
+    else applySearch(filters);
   }
 
   return (
@@ -129,6 +141,16 @@ export default function Home() {
       <form
         role="search"
         onSubmit={runSearch}
+        onKeyDown={(e) => {
+          // Suppress only auto-repeat. Leave IME confirmation to the browser.
+          if (
+            e.key === 'Enter' &&
+            e.repeat &&
+            !e.nativeEvent.isComposing &&
+            e.nativeEvent.keyCode !== 229
+          )
+            e.preventDefault();
+        }}
         className="mb-6 flex items-center gap-2 sm:gap-3"
       >
         <button
@@ -250,12 +272,13 @@ export default function Home() {
           className="min-w-0"
         >
           {!q && <Suggestion />}
-          {q && !!results.length && (
-            <AiOverviewPanel query={q} results={results} />
-          )}
-          {!!ideas.length && (
-            <AiOverviewPanel query={q} results={ideas} related />
-          )}
+          <AiOverviewPanel
+            query={q}
+            submitted={searchParams(q, filters).toString()}
+            results={!q ? [] : ideas.length ? ideas : results}
+            related={!!ideas.length}
+            retryRef={retryOverview}
+          />
           <div className="my-5">
             <p role="status" className="text-sm font-medium text-white/85">
               {results.length

@@ -59,7 +59,10 @@ async function search(page, mobile) {
   if (mobile) await button(page, 'Xem 1 kết quả').click();
   await page.locator(overview).waitFor();
   assert.equal(await page.locator('[id^="comp-"]').count(), 1);
-  assert.match(await page.locator(overview).innerText(), /không nhận đăng ký/i);
+  const mit = page.locator(overview);
+  await mit.locator('a[href^="/c/mit-50k-vietnam?"]').waitFor();
+  assert.match(await mit.innerText(), /Đã đóng đăng ký/);
+  assert.match(await mit.innerText(), /Hạn đăng ký\s+22\/11\/2026/);
   const url = page.url();
   await page
     .locator(overview + ' ol a')
@@ -162,6 +165,9 @@ async function ideas(page) {
         json: {
           source: 'ai',
           provider: 'gemini',
+          axis: 'topic',
+          asOf: '2026-12-18',
+          serverStartedAt: Date.parse('2026-12-18T09:00:00Z'),
           summary: 'Gợi ý thử nghiệm',
           tips: [],
           picks: [{ id: 'earth-prize-2027', reason: 'Năng lượng tái tạo' }],
@@ -173,6 +179,11 @@ async function ideas(page) {
   await page.goto('/?q=' + encodeURIComponent(query));
   await page.locator(overview + ' a[href^="/c/earth-prize-2027?"]').waitFor();
   assert.equal(await page.locator('[id^="comp-"]').count(), 0);
+  assert.doesNotMatch(
+    await page.locator(overview).innerText(),
+    /Gợi ý thử nghiệm/,
+  );
+  assert.match(await page.locator(overview).innerText(), /Năng lượng tái tạo/);
   await check(page, 'related suggestion');
   await page.locator(overview + ' a[href^="/c/earth-prize-2027?"]').click();
   const alumni = page
@@ -352,22 +363,413 @@ async function contestRankNavigation(page) {
   );
 }
 
+async function overviewStates(ctx) {
+  const page = await ctx.newPage();
+  const api = '**/api/ai-overview';
+  const panel = page.locator(overview);
+  const retry = button(page, 'Thử lại');
+  const url = '/?q=Marketing';
+  const ai = {
+    source: 'ai',
+    provider: 'gemini',
+    axis: 'team',
+    summary: 'UNTRUSTED',
+    picks: [{ id: 'blue-ocean-2027', reason: 'UNTRUSTED' }],
+  };
+  await page.clock.install({ time: new Date('2026-12-18T09:00:00Z') });
+  const once = (response) =>
+    page.route(api, (route) => route.fulfill(response), { times: 1 });
+  await once({ status: 429 });
+  await page.goto(url);
+  await panel.getByText(/Đã đạt giới hạn AI/).waitFor();
+  assert.match(await panel.innerText(), /Tiếp thị.*học sinh THPT/);
+  assert.equal(await retry.count(), 0);
+
+  // Submit the actual Home form. A router PUSH is neither needed nor a retry.
+  const input = page.locator('input[name="q"]');
+  const historySize = () => page.evaluate(() => globalThis.history.length);
+  const before = await historySize();
+  await input.press('Enter');
+  await page.clock.fastForward(61_000);
+  await retry.waitFor();
+  await once({ json: ai });
+  await input.press('Enter');
+  await page.getByText('Tổng quan AI', { exact: true }).waitFor();
+  assert.equal(await historySize(), before);
+
+  // An immediate retry may itself receive a delay. Reload starts a new panel.
+  const replies = [
+    { status: 503 },
+    { status: 503, headers: { 'Retry-After': '180' } },
+    { json: { source: 'mock', note: 'fallback', picks: [] } },
+    { status: 503 },
+    { json: ai },
+  ];
+  let posts = 0;
+  const respond = (route) => route.fulfill(replies[posts++] ?? { status: 500 });
+  await page.route(api, respond);
+  await page.reload();
+  await retry.waitFor();
+  await input.press('Enter');
+  await retry.waitFor({ state: 'hidden' });
+  await panel.getByText('AI tạm thời không khả dụng.').waitFor();
+  await page.clock.fastForward(60_000);
+  await input.press('Enter');
+  await page.clock.fastForward(121_000);
+  await panel.getByText('Bạn có thể thử lại ngay.').waitFor();
+  assert.equal(posts, 2);
+  await input.press('Enter');
+  await panel.getByText('AI tạm thời không khả dụng.').waitFor();
+  assert.equal(posts, 3);
+  await page.reload();
+  await retry.waitFor();
+  assert.equal(posts, 4);
+  await retry.click();
+  await page.getByText('Tổng quan AI', { exact: true }).waitFor();
+  assert.equal(posts, 5);
+  assert.equal(await historySize(), before);
+  await page.unroute(api, respond);
+
+  // The filter changes the URL but keeps the same IDs. Only submit may retry.
+  const filtered = url + '&openTo=High+School+Student';
+  let attempts = 0;
+  const sameIds = (route) =>
+    route.fulfill(++attempts === 1 ? { status: 503 } : { json: ai });
+  await page.route(api, sameIds);
+  await page.goto(filtered);
+  await retry.waitFor();
+  const depth = await historySize();
+  await button(page, 'Bỏ lọc Học sinh THPT').click();
+  await page.waitForURL('**' + url);
+  await page.goBack();
+  await page.waitForURL('**' + filtered);
+  await page.goForward();
+  await page.waitForURL('**' + url);
+  await retry.waitFor();
+  assert.equal(attempts, 1);
+  await input.press('Enter');
+  await page.getByText('Tổng quan AI', { exact: true }).waitFor();
+  assert.equal(attempts, 2);
+  assert.equal(await historySize(), depth + 1);
+  await page.unroute(api, sameIds);
+
+  // IME confirmation and ordinary repeating keys keep their native behavior.
+  const allowed = await input.evaluate((el) =>
+    [
+      { key: 'ArrowLeft' },
+      { key: 'Enter', isComposing: true },
+      { key: 'Enter', keyCode: 229 },
+    ].every((init) =>
+      el.dispatchEvent(
+        new globalThis.KeyboardEvent('keydown', {
+          bubbles: true,
+          cancelable: true,
+          repeat: true,
+          ...init,
+        }),
+      ),
+    ),
+  );
+  assert.ok(allowed);
+
+  // Holding Enter must not resubmit, even when a 503 makes retry available again.
+  for (const slow of [false, true]) {
+    const pending = Promise.withResolvers();
+    let calls = 0;
+    const unavailable = async (route) => {
+      if (++calls === 2 && slow) await pending.promise;
+      await route.fulfill({ status: 503 });
+    };
+    await page.route(api, unavailable);
+    await page.goto(url + (slow ? '&page=999' : '&page=1.5'));
+    await retry.waitFor();
+    const size = await historySize();
+    await input.focus();
+    await input.evaluate((el) => {
+      let count = 0;
+      el.form.addEventListener('submit', () => {
+        el.dataset.submits = String(++count);
+      });
+    });
+    const response = page.waitForResponse(api);
+    await page.keyboard.down('Enter');
+    if (slow) {
+      await retry.waitFor({ state: 'hidden' });
+      for (let i = 0; i < 6; i++) await page.keyboard.down('Enter');
+      pending.resolve();
+    }
+    await response;
+    await retry.waitFor();
+    for (let i = slow ? 6 : 0; i < 12; i++) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    assert.equal(await input.getAttribute('data-submits'), '1');
+    assert.equal(calls, 2);
+    const next = page.waitForResponse(api);
+    await input.press('Enter');
+    await next;
+    assert.equal(await input.getAttribute('data-submits'), '2');
+    assert.equal(calls, 3);
+    assert.equal(await historySize(), size);
+    await page.unroute(api, unavailable);
+  }
+
+  // Keep the request pending beyond the browser's own timeout, then retry the same search.
+  let release;
+  const slow = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    api,
+    async (route) => {
+      await slow;
+      await route.fulfill({ json: ai });
+    },
+    { times: 1 },
+  );
+  const started = page.waitForRequest(api);
+  await page.goto(url);
+  await started;
+  await page.clock.fastForward(19000);
+  await panel.getByText(/AI phản hồi quá hạn/).waitFor();
+  release();
+  await once({ json: ai });
+  await retry.click();
+  await page.getByText('Tổng quan AI', { exact: true }).waitFor();
+  assert.doesNotMatch(await panel.innerText(), /UNTRUSTED/);
+  assert.match(await panel.innerText(), /Blue Ocean/);
+  assert.equal(
+    await panel.locator('a[target="_blank"]').getAttribute('href'),
+    'https://blueoceancompetition.org/submit/',
+  );
+
+  for (const picks of [[{ id: 'unknown' }], [ai.picks[0], ai.picks[0]]]) {
+    await once({ json: { ...ai, picks } });
+    await page.goto(url);
+    await retry.waitFor();
+    assert.doesNotMatch(await panel.innerText(), /UNTRUSTED/);
+  }
+  await page.goto('/?q=MIT');
+  await panel.getByText(/mit50kvn.org.vn/).waitFor();
+  assert.equal(
+    await panel.locator('a[target="_blank"]').getAttribute('href'),
+    'https://www.mit50kvn.org.vn/rules.php?lang=vi',
+  );
+  await page.goto('/?q=HT+Test+1');
+  await page.locator('#comp-ht-test-1').waitFor();
+  assert.equal(await page.locator('#overview-body').count(), 0);
+  for (const [clientTime, serverTime, open] of [
+    ['2027-01-15T04:59', '2027-01-15T05:01', false],
+    ['2027-01-15T05:01', '2027-01-15T04:59', true],
+  ]) {
+    await page.clock.setSystemTime(new Date(clientTime + '+07:00'));
+    const picks = [{ id: 'blue-ocean-2027' }];
+    if (open) picks.push({ id: 'diamond-challenge-2026-2027' });
+    await once({
+      json: {
+        source: 'mock',
+        note: 'fallback',
+        serverStartedAt: Date.parse(serverTime + '+07:00'),
+        picks,
+      },
+    });
+    await page.goto(url);
+    await panel.getByText(/Bản tóm tắt này được tạo theo quy tắc/).waitFor();
+    assert.equal(
+      await panel.locator('a[href^="/c/diamond-challenge-2026-2027"]').count(),
+      Number(open),
+    );
+    assert.doesNotMatch(
+      await panel.innerText(),
+      /không dùng AI|Không nhận đăng ký/,
+    );
+  }
+  // Neither a Home remount nor a deadline-driven reordering can restart a
+  // cooldown. Reload 30s into it and wait for an explicit retry at 180s.
+  for (const status of [429, 503]) {
+    const leaveHome = status === 429;
+    const query = leaveHome ? 'Diamond' : 'Marketing';
+    const start = leaveHome ? '2026-12-19T12:00:00' : '2027-01-15T04:59:45';
+    await page.clock.setSystemTime(new Date(start + '+07:00'));
+    const requests = [];
+    const limited = (route) => {
+      requests.push(route.request().postDataJSON().query);
+      return route.fulfill({ status, headers: { 'Retry-After': '180' } });
+    };
+    await page.route(api, limited);
+    await page.goto('/?q=' + query);
+    await panel.waitFor();
+    if (leaveHome) {
+      await page.locator('footer a[href="/projects"]').click();
+      await page.waitForURL('**/projects');
+    } else {
+      await input.fill('no-match-example-903');
+      await input.press('Enter');
+      await page.waitForURL('**/?q=no-match-example-903');
+    }
+    await page.clock.fastForward(30_000);
+    await page.goBack();
+    await panel.waitFor();
+    assert.equal(await input.inputValue(), query);
+    assert.equal(
+      await panel.locator('a[href^="/c/diamond-"]').count(),
+      Number(leaveHome),
+    );
+    assert.deepEqual(requests, [query]);
+    await page.reload();
+    await panel.waitFor();
+    await page.clock.fastForward(145_000);
+    assert.equal(await retry.count(), 0);
+    await input.press('Enter');
+    await page.clock.fastForward(6_000);
+    await retry.waitFor();
+    assert.deepEqual(requests, [query]);
+    await retry.click();
+    await retry.waitFor({ state: 'hidden' });
+    await panel.waitFor();
+    assert.deepEqual(requests, [query, query]);
+    await page.unroute(api, limited);
+  }
+  await overviewHistory(page);
+  await page.goto('/?q=qxzxzz');
+  await page.getByText('Không có cuộc thi nào khớp.').waitFor();
+  assert.equal(await page.locator('#overview-body').count(), 0);
+  await page.close();
+  console.log(
+    'PASS',
+    ctx.pages()[0].viewportSize().width,
+    'summary 429/503, Back and reload cooldowns, slow timeout, retry, held Enter, forged text, invalid IDs, sources, empty',
+  );
+}
+
+async function overviewHistory(page) {
+  const panel = page.locator(overview);
+  const retry = button(page, 'Thử lại');
+  const input = page.locator('input[name="q"]');
+  const api = '**/api/ai-overview';
+  let posts, started, seconds;
+  const respond = (route) => {
+    posts++;
+    return route.fulfill({
+      headers: seconds ? { 'Retry-After': String(seconds) } : {},
+      json: {
+        source: 'mock',
+        note: seconds ? 'rate-limited' : 'rules',
+        picks: [],
+        serverStartedAt: started,
+      },
+    });
+  };
+  await page.route(api, respond);
+  async function open(q, time, wait, skew = 0) {
+    started = Date.parse(time + '+07:00');
+    posts = 0;
+    seconds = wait;
+    await page.clock.setSystemTime(new Date(started + skew));
+    await page.goto('/?' + new URLSearchParams({ q }));
+    await panel.waitFor();
+    assert.equal(posts, 1);
+  }
+
+  // A clock rollback must not resurrect an expired hint on manual remount.
+  for (const query of ['Diamond', 'Marketing']) {
+    await open(query, '2026-12-19T12:00:00', 30);
+    await page.clock.fastForward(5000);
+    await page.clock.setSystemTime(new Date(started - 55000));
+    await page.clock.fastForward(23000);
+    assert.equal(await retry.count(), 0);
+    await page.clock.fastForward(2000);
+    await retry.waitFor();
+    if (query === 'Diamond') await retry.click();
+    else await input.press('Enter');
+    await panel.waitFor();
+    assert.equal(posts, 2);
+  }
+
+  // Animayo expires at 06:59 VN. The device is two minutes fast.
+  await open('Animayo', '2027-01-01T06:58:00', 180, 120000);
+  assert.match(await panel.innerText(), /giờ máy chủ.*giờ thiết bị/);
+  await page.locator('footer a[href="/projects"]').click();
+  await page.waitForURL('**/projects');
+  await page.clock.fastForward(10000);
+  await page.goBack();
+  await panel.waitFor();
+  assert.doesNotMatch(await panel.innerText(), /Đã đóng dự thi/);
+  await page.reload();
+  await panel.waitFor();
+  assert.doesNotMatch(await panel.innerText(), /Đã đóng dự thi/);
+  await page.clock.fastForward(50000);
+  await panel
+    .getByText(/Đã đóng dự thi/)
+    .first()
+    .waitFor();
+  assert.equal(posts, 1);
+
+  await open('cuộc thi', '2026-12-19T12:00:00', 180);
+  await page.getByRole('link', { name: 'Trang sau' }).click();
+  await page.waitForURL('**&page=2');
+  const router = () =>
+    page.evaluate(() => {
+      const { idx, key, usr } = globalThis.history.state;
+      return { idx, key, usr };
+    });
+  const entry = await router();
+  await page.reload();
+  await panel.waitFor();
+  assert.deepEqual(await router(), entry);
+  assert.equal(posts, 1);
+  // An unchanged search should retry on page 2 with the same history entry.
+  await page.clock.fastForward(180_000);
+  await retry.waitFor();
+  await input.press('Enter');
+  await retry.waitFor({ state: 'hidden' });
+  await panel.waitFor();
+  assert.equal(posts, 2);
+  assert.equal(new URL(page.url()).searchParams.get('page'), '2');
+  assert.deepEqual(await router(), entry);
+
+  // A network failure after a real cooldown cannot erase the server clock.
+  await open('Animayo', '2027-01-01T06:58:00', 30, 120000);
+  await page.clock.fastForward(30_000);
+  await retry.waitFor();
+  await page.route(api, (route) => route.abort('failed'), { times: 1 });
+  await retry.click();
+  await panel.getByText(/AI tạm thời không khả dụng/).waitFor();
+  assert.match(await panel.innerText(), /giờ máy chủ.*giờ thiết bị/);
+  assert.doesNotMatch(await panel.innerText(), /Đã đóng dự thi/);
+  await page.clock.fastForward(30_000);
+  await panel
+    .getByText(/Đã đóng dự thi/)
+    .first()
+    .waitFor();
+  assert.equal(await retry.count(), 0);
+  assert.doesNotMatch(await panel.innerText(), /giờ máy chủ.*giờ thiết bị/);
+
+  await open('đang mở', '2026-12-30T23:59:50', 0);
+  assert.match(await panel.innerText(), /Trong 5 kết quả có nguồn, có 5/);
+  await page.clock.fastForward(11000);
+  await panel.getByText(/Trong 4 kết quả có nguồn, có 4/).waitFor();
+  assert.equal(await page.locator('[id^="comp-"]').count(), 4);
+  assert.equal(posts, 1);
+  await page.unroute(api, respond);
+}
+
 async function recovery(page) {
   const api = '**/api/ai-overview';
   const answer = {
     source: 'ai',
     provider: 'gemini',
+    axis: 'team',
     summary: 'WRONG',
     picks: [{ id: 'hack-at-hustly', reason: 'wrong' }],
     tips: [],
   };
   for (const json of [{}, answer]) {
     await page.route(api, (route) => route.fulfill({ json }), { times: 1 });
-    await page.goto('/?q=MIT');
+    await page.goto('/?q=Marketing');
     await button(page, 'Thử lại').waitFor();
     assert.doesNotMatch(await page.locator(overview).innerText(), /WRONG/);
     await button(page, 'Thử lại').click();
-    await page.getByText('Tóm tắt bằng quy tắc, không dùng AI.').waitFor();
+    await page.getByText('Bản tóm tắt này được tạo theo quy tắc.').waitFor();
   }
   let release;
   const pending = new Promise((resolve) => {
@@ -382,7 +784,7 @@ async function recovery(page) {
     { times: 1 },
   );
   const started = page.waitForRequest(api);
-  await page.goto('/?q=HUSTLY');
+  await page.goto('/?q=Marketing');
   await started;
   const box = page.locator('input[name="q"]');
   await box.fill('MIT');
@@ -649,6 +1051,7 @@ try {
     await contestRankNavigation(page);
     await study(page, width < 1024);
     await roadmapNavigation(page);
+    await overviewStates(ctx);
     await recovery(page);
     await ctx.close();
     console.log(
