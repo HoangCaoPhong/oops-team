@@ -131,7 +131,7 @@ export default function RoadmapResults({
         </p>
         {pending && (
           <p role="status" className="roadmap-muted">
-            {vi ? 'Đang bổ sung gợi ý AI…' : 'Adding AI guidance…'}
+            {vi ? 'Đang chuẩn bị gợi ý…' : 'Preparing suggestions…'}
           </p>
         )}
         {advice?.lang === lang && (

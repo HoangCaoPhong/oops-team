@@ -192,8 +192,8 @@ export default function RoadmapProfile({
         </label>
         <p className="roadmap-muted">
           {vi
-            ? 'CV, tên và tuổi chỉ dùng trong phiên này trên trình duyệt. Nếu bật AI, hệ thống chỉ gửi các nhóm kỹ năng nhận diện được và lựa chọn lộ trình.'
-            : 'Your CV, name, and age stay in this browser session. When AI is enabled, only detected skill categories and roadmap preferences are sent.'}
+            ? 'CV, tên và tuổi ở lại trên trình duyệt. Bản trực tuyến gửi nhóm kỹ năng, nhóm nghề và lựa chọn học tập đến máy chủ. Chỉ khi bật AI, máy chủ mới có thể gửi thông tin này cho nhà cung cấp AI.'
+            : 'Your CV, name and age stay in your browser. The online version sends skill categories, role group and learning preferences to the server. The server may share these details with an AI provider only when AI is enabled.'}
         </p>
       </fieldset>
       <div className="roadmap-actions">

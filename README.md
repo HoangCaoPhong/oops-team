@@ -50,6 +50,6 @@ Mặc định, AI Summary và Lộ trình dùng quy tắc có sẵn. Chỉ đặ
 
 Bản demo AI Summary chỉ lưu giới hạn và thời gian chờ trong bộ nhớ của từng máy chủ đang chạy. Khởi động lại sẽ mất trạng thái này. Các tiến trình không chia sẻ hạn mức. Ứng dụng không kiểm tra tài khoản có được miễn phí hay không.
 
-Bài test **Lộ trình cá nhân hóa** ở `/roadmap` có đề mẫu Khoa học dữ liệu Intern. Gemini chọn đề và đề xuất bài thực hành khi API sẵn sàng. CV PDF/TXT hoặc văn bản dán vào được đọc tại trình duyệt. Yêu cầu AI chỉ chứa nhóm kỹ năng và lựa chọn lộ trình.
+Bài test **Lộ trình cá nhân hóa** ở `/roadmap` mặc định dùng đề mẫu Khoa học dữ liệu Intern. Khi được bật, AI có thể chọn câu hỏi và gợi ý bài thực hành. Nội dung CV, tên và tuổi chỉ dùng trong phiên trình duyệt hiện tại. Bản trực tuyến gửi ngôn ngữ, nhóm nghề, nhóm kỹ năng, lựa chọn học tập và các kỹ năng ưu tiên đến máy chủ, kể cả khi dùng quy tắc.
 
 Danh mục lấy từ [Hustly](https://www.hustlyspace.com/) ngày 17/12/2026. Xem [nguồn và trạng thái từng mốc](docs/deadlines.md) đã rà ngày 19/12/2026. Hạn đăng ký, dự thi và nộp bài được hiển thị riêng. Khi thiếu giờ đóng, kiểm tra lại với ban tổ chức.

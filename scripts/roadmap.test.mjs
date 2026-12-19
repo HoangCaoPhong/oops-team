@@ -12,7 +12,7 @@ const form = {
 };
 
 test('roadmap offers a key-free path and validates the bounded input', async (t) => {
-  t.mock.method(globalThis, 'fetch', () => assert.fail('must not call model'));
+  t.mock.method(globalThis, 'fetch', () => Response.error());
   const previous = process.env.AI_PROVIDER;
   process.env.AI_PROVIDER = 'rules';
   t.after(() => {
@@ -34,6 +34,7 @@ test('roadmap offers a key-free path and validates the bounded input', async (t)
   const response = await handleRoadmapRequest(request);
   assert.equal(response.status, 413);
   assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(fetch.mock.callCount(), 0);
 });
 
 test('model receives categories only and can choose only from the allowed questions and priorities', async (t) => {
@@ -91,7 +92,8 @@ test('model receives categories only and can choose only from the allowed questi
     (await generateRoadmap(form, 'no-provider')).json.source,
     'rules',
   );
-  assert.equal(requests.length, 0);
+  // A rejected fetch can fall back to rules before the mock records a body.
+  assert.equal(fetch.mock.callCount(), 0);
   process.env.AI_PROVIDER = 'gemini';
   const privateFields = {
     name: 'private-name',
@@ -103,6 +105,7 @@ test('model receives categories only and can choose only from the allowed questi
     { ...form, ...privateFields },
     'assessment-test',
   );
+  assert.equal(fetch.mock.callCount(), 1);
   assert.equal(testPlan.json.source, 'ai');
   assert.equal(testPlan.json.ids.length, 8);
   assert.ok(!testPlan.json.ids.includes('py-null'));
@@ -130,4 +133,6 @@ test('model receives categories only and can choose only from the allowed questi
       .priority,
     'sql',
   );
+  assert.equal(fetch.mock.callCount(), 4);
+  assert.equal(requests.length, 4);
 });
