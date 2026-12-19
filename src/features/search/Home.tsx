@@ -22,6 +22,7 @@ import {
 import { searchCompetitions } from '../../lib/search';
 import AiOverviewPanel from './AiOverviewPanel';
 import FiltersSidebar from './FiltersSidebar';
+import RoadmapNotice from '../roadmap/RoadmapNotice';
 import CompetitionCard from './CompetitionCard';
 import RightSidebar from './RightSidebar';
 import Suggestion from './Suggestion';
@@ -240,7 +241,10 @@ export default function Home() {
         {vi ? 'Bản đồ cuộc thi' : 'Competition map'}
       </a>
       <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[clamp(185px,17vw,220px)_minmax(0,1fr)_clamp(245px,22vw,290px)] xl:grid-cols-[240px_minmax(0,1fr)_290px]">
-        <div className="hidden lg:block">{controls}</div>
+        <div className="min-w-0 lg:space-y-4">
+          <RoadmapNotice />
+          <div className="hidden lg:block">{controls}</div>
+        </div>
         <section
           aria-label={vi ? 'Kết quả tìm kiếm' : 'Search results'}
           className="min-w-0"

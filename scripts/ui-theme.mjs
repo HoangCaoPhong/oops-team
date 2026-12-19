@@ -268,6 +268,34 @@ async function checkLightContrast(page) {
   }
 }
 
+async function checkRoadmapCard(page) {
+  const palette = (locator) =>
+    locator.evaluate((element) => {
+      const { backgroundColor, borderTopColor, boxShadow } =
+        globalThis.getComputedStyle(element);
+      return [backgroundColor, borderTopColor, boxShadow];
+    });
+  for (const theme of ['light', 'dark']) {
+    await picker(page).selectOption(theme);
+    await page.goto('/');
+    await checkTheme(page, theme);
+    const roadmap = page.getByRole('link', {
+      name: /Bài test lộ trình cá nhân/,
+    });
+    const sidebar = page
+      .getByRole('complementary', { name: 'Khám phá cuộc thi' })
+      .locator('.card')
+      .first();
+    await page.mouse.move(0, 0);
+    assert.deepEqual(await palette(roadmap), await palette(sidebar), theme);
+    await roadmap.click();
+    const hero = page.locator('.roadmap-hero');
+    await hero.getByRole('heading', { level: 1 }).waitFor();
+    assert.doesNotMatch(await hero.innerText(), /Chuẩn Intern|Intern baseline/);
+  }
+  console.log('PASS roadmap card matches home panels in both themes');
+}
+
 try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -781,6 +809,7 @@ try {
   await checkWriteFailure(day);
   await checkCounts(day);
   await checkLightContrast(day);
+  await checkRoadmapCard(day);
   await day.context().close();
 
   const clock = await open('Asia/Ho_Chi_Minh', 390, 'reduce');

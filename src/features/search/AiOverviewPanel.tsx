@@ -25,7 +25,7 @@ function valid(data: AiOverview, ids: string[], related: boolean) {
   return (
     (data?.source === 'mock' ||
       (data?.source === 'ai' &&
-        ['ollama', 'anthropic'].includes(data.provider ?? ''))) &&
+        ['gemini', 'anthropic'].includes(data.provider ?? ''))) &&
     text(data.summary) &&
     Array.isArray(data.picks) &&
     data.picks.length > 0 &&
@@ -179,7 +179,7 @@ function Overview({
         <span className="font-semibold text-blue-100">{title}</span>
         {ai && (
           <span className="text-xs text-blue-200/80">
-            {data.provider === 'ollama' ? 'Qwen 2.5' : 'Claude'}
+            {data.provider === 'gemini' ? 'Gemini' : 'Claude'}
           </span>
         )}
         <ChevronDown

@@ -57,6 +57,10 @@ try {
     await page.locator('#comp-ht-test-1').waitFor();
     assert.equal(await cards.count(), 10);
     await fit('Home');
+    const roadmap = page.getByRole('link', {
+      name: /Bài test lộ trình cá nhân/,
+    });
+    await roadmap.waitFor();
     if (width >= 1024) {
       const about = await page
         .locator('#site-nav a[href="/about"]')
@@ -68,18 +72,21 @@ try {
         about && create && about.x + about.width <= create.x,
         'About overlaps Create Project at ' + width,
       );
-      const [search, filters, results, sidebar] = await Promise.all([
+      const [search, notice, filters, results, sidebar] = await Promise.all([
         page.getByRole('search').first().boundingBox(),
+        roadmap.boundingBox(),
         page.getByRole('complementary', { name: 'Bộ lọc' }).boundingBox(),
         page.getByRole('region', { name: 'Kết quả tìm kiếm' }).boundingBox(),
         page
           .getByRole('complementary', { name: 'Khám phá cuộc thi' })
           .boundingBox(),
       ]);
-      assert(search && filters && results && sidebar);
+      assert(search && notice && filters && results && sidebar);
       assert(filters.x + filters.width <= results.x);
       assert(results.x + results.width <= sidebar.x);
-      assert(Math.abs(filters.y - results.y) <= 1);
+      assert(Math.abs(notice.y - results.y) <= 1);
+      assert(Math.abs(notice.x - filters.x) <= 1);
+      assert(notice.y + notice.height <= filters.y);
       assert(Math.abs(results.y - sidebar.y) <= 1);
       assert(search.y + search.height <= sidebar.y);
     }

@@ -1,6 +1,6 @@
 // The server owns the candidate records. A model returns a comparison plan, never links or raw HTML.
 import { hasTopicEvidence } from './related.mjs';
-import Anthropic from '@anthropic-ai/sdk';
+import { configuredProvider, generateStructured } from './modelProvider.mjs';
 import data from '../src/data/competitions.json' with { type: 'json' };
 import {
   axes,
@@ -18,7 +18,6 @@ const cache = new Map();
 const inFlight = new Map();
 const hits = new Map();
 const CACHE_MS = 10 * 60 * 1000;
-const LOCAL_MODEL = 'qwen2.5:7b';
 
 function rateLimited(ip) {
   const now = Date.now();
@@ -76,50 +75,11 @@ async function callModel(provider, query, items, related) {
           axis: { type: 'string', enum: axes },
         },
       };
-  const content = JSON.stringify(
-    related ? { query, choices } : { query, today: today(), choices },
-  );
-  if (provider === 'ollama') {
-    // Fixed loopback destination and installed model only. Never pull models or follow redirects.
-    const r = await fetch('http://127.0.0.1:11434/api/chat', {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(15_000),
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model: LOCAL_MODEL,
-        stream: false,
-        format: schema,
-        keep_alive: '2m',
-        options: { temperature: 0, num_predict: 80, num_ctx: 4096 },
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content },
-        ],
-      }),
-    });
-    if (!r.ok) throw new Error('Local model unavailable');
-    const response = await r.json();
-    if (!response.done || response.error)
-      throw new Error('Incomplete response');
-    return JSON.parse(response.message.content);
-  }
-  const client = new Anthropic({ timeout: 15_000, maxRetries: 0 });
-  const response = await client.messages.create({
-    model: process.env.AI_MODEL,
-    max_tokens: 512,
-    output_config: { format: { type: 'json_schema', schema } },
+  return generateStructured(provider, {
     system,
-    messages: [{ role: 'user', content }],
+    schema,
+    input: related ? { query, choices } : { query, today: today(), choices },
   });
-  if (response.stop_reason !== 'end_turn')
-    throw new Error('Incomplete response');
-  return JSON.parse(
-    response.content
-      .filter((b) => b.type === 'text')
-      .map((b) => b.text)
-      .join(''),
-  );
 }
 
 async function compare(provider, query, items, lang, related) {
@@ -158,7 +118,7 @@ async function compare(provider, query, items, lang, related) {
   return {
     ...describePlan(picked, related ? 'topic' : plan.axis, lang),
     source: 'ai',
-    provider,
+    provider: provider.name,
   };
 }
 
@@ -196,20 +156,11 @@ export async function generateOverview(body, ip = 'local') {
       note,
     },
   });
-  const provider = process.env.AI_PROVIDER;
-  if (
-    !items.length ||
-    !(
-      provider === 'ollama' ||
-      (provider === 'anthropic' &&
-        process.env.ANTHROPIC_API_KEY &&
-        process.env.AI_MODEL)
-    )
-  ) {
-    return fallback('rules');
-  }
+  const provider = configuredProvider();
+  if (!items.length || !provider) return fallback('rules');
   const key = JSON.stringify([
-    provider,
+    provider.name,
+    provider.model,
     related,
     today(),
     query.toLowerCase(),
